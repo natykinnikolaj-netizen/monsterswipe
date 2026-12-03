@@ -1,122 +1,875 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>MonsterSwipe</title>
-<script src="https://telegram.org"></script>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-*{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent;font-family:'Segoe UI',Roboto,Arial,sans-serif}
-html,body{margin:0;padding:0;background:radial-gradient(circle at 50% 25%,#4b2b9e 0%,#1d1547 55%,#0d0a24 100%);color:#fff;width:100%;height:100%;overflow:hidden}
-.bs-btn{background:linear-gradient(180deg,#ffe600,#ffaa00);color:#1a1100;border:3px solid #0b0d1a;border-radius:14px;padding:10px 12px;font-weight:900;font-size:13px;text-transform:uppercase;box-shadow:0 4px 0 #0b0d1a,inset 0 2px 0 rgba(255,255,255,.6);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px}
-.bs-btn:active{transform:translateY(3px);box-shadow:0 1px 0 #0b0d1a}
-.bs-btn.blue{background:linear-gradient(180deg,#33ccff,#0077ff);color:#fff;text-shadow:0 2px 0 #000}
-.bs-btn.green{background:linear-gradient(180deg,#4cd964,#1eab38);color:#fff;text-shadow:0 2px 0 #000}
-.bs-btn.red{background:linear-gradient(180deg,#ff5e7e,#d91e42);color:#fff;text-shadow:0 2px 0 #000}
-.bs-btn.orange{background:linear-gradient(180deg,#ff9f1a,#e65c00);color:#fff;text-shadow:0 2px 0 #000}
-.bs-btn.purple{background:linear-gradient(180deg,#c56cf0,#7d2ae8);color:#fff;text-shadow:0 2px 0 #000}
-.bs-btn:disabled{opacity:.45;pointer-events:none}
-.top-bar{position:fixed;top:0;left:0;right:0;height:46px;display:flex;justify-content:space-between;align-items:center;padding:0 10px;background:rgba(13,10,36,.92);border-bottom:3px solid #0b0d1a;z-index:20}
-.badge{background:linear-gradient(180deg,#2d2566,#1b1642);border:2px solid #0b0d1a;border-radius:12px;padding:4px 8px;font-size:11px;font-weight:900;display:flex;align-items:center;gap:4px;box-shadow:0 3px 0 #0b0d1a}
-.screen{position:fixed;top:46px;bottom:66px;left:0;right:0;display:none;flex-direction:column;padding:10px;overflow-y:auto}
-.screen.active{display:flex}
-.screen.full-height{bottom:0}
-.stage{flex:1;display:flex;align-items:center;justify-content:center;min-height:145px;background:radial-gradient(circle,rgba(255,215,0,.22) 0%,transparent 70%)}
-canvas.monster-canvas{width:205px;height:205px;display:block}
-.card{background:linear-gradient(180deg,#28215c,#1a1540);border:3px solid #0b0d1a;border-radius:16px;padding:12px;box-shadow:0 4px 0 #0b0d1a;margin-bottom:8px;flex-shrink:0}
-.xp-bar-wrap{width:100%;height:13px;background:#0d0a24;border:2px solid #0b0d1a;border-radius:8px;overflow:hidden;margin:5px 0}
-.xp-bar-fill{height:100%;background:linear-gradient(90deg,#00e5ff,#4cd964);width:20%}
-.name-input{width:100%;background:#0d0a24;border:3px solid #33ccff;border-radius:14px;padding:11px;color:#fff;font-size:16px;font-weight:900;text-align:center;outline:none;margin:8px 0}
-.nav-bar{position:fixed;bottom:0;left:0;right:0;height:66px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px 8px;background:#0d0a24;border-top:3px solid #2d2566;z-index:20}
-.nav-btn{padding:4px 2px;font-size:11px;flex-direction:column;gap:2px}
-.tabs{display:flex;gap:5px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;flex-shrink:0}
-.tab-btn{padding:7px 10px;font-size:11px;white-space:nowrap}
-.grid-items{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;overflow-y:auto;padding-bottom:10px}
-.item-card{background:linear-gradient(180deg,#251e57,#171238);border:3px solid #0b0d1a;border-radius:13px;padding:7px 4px;text-align:center;box-shadow:0 3px 0 #0b0d1a;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;align-items:center;gap:3px}
-.item-card.selected{border-color:#ffe600;background:linear-gradient(180deg,#43359c,#271e63)}
-.item-card.premium{border-color:#c56cf0}
-.item-icon{font-size:24px}
-.item-name{font-size:10px;font-weight:800;line-height:1.1}
-.item-tag{font-size:9px;font-weight:900;padding:2px 5px;border-radius:6px;background:#0d0a24;color:#ffe600}
-.battle-arena{flex:1;display:flex;flex-direction:column;justify-content:space-between;touch-action:none}
-.stake-banner{background:rgba(13,10,36,.9);border:2px solid #c56cf0;border-radius:11px;padding:5px 8px;display:flex;justify-content:space-between;font-size:10px;margin-top:5px}
-.fighters-row{display:flex;justify-content:space-around;align-items:center}
-.fighter-col{display:flex;flex-direction:column;align-items:center;width:46%}
-.hearts{font-size:14px;letter-spacing:1px}
-canvas.mini-canvas{width:135px;height:135px;display:block}
-.swipe-zone{background:linear-gradient(180deg,#1e1847,#0f0c29);border:4px solid #ffe600;border-radius:20px;padding:10px;text-align:center;box-shadow:0 5px 0 #0b0d1a}
-.arrow-display{font-size:56px;line-height:1;margin:4px 0}
-.timer-bar{width:100%;height:11px;background:#0d0a24;border-radius:7px;overflow:hidden;border:2px solid #000}
-.timer-fill{height:100%;background:linear-gradient(90deg,#ff9f1a,#ff3b5c);width:100%}
-.modal-overlay{position:fixed;inset:0;background:rgba(5,3,18,.88);display:none;align-items:center;justify-content:center;padding:12px;z-index:50}
-.modal-overlay.active{display:flex}
-.modal-box{background:linear-gradient(180deg,#28215c,#1a1540);border:4px solid #0b0d1a;border-radius:20px;padding:14px;width:100%;max-width:360px;text-align:center;box-shadow:0 8px 0 #0b0d1a}
+@import url('https://fonts.googleapis.com/css2?family=Rubik:ital,wght@0,700;0,900;1,900&display=swap');
+:root {
+    --bg-dark: #1a103c;
+    --panel-bg: #2b1d5e;
+    --yellow: #ffcc00;
+    --yellow-shadow: #cc8800;
+    --blue: #00aaff;
+    --blue-shadow: #0066cc;
+    --green: #00e676;
+    --green-shadow: #00994d;
+    --red: #ff3b5c;
+    --red-shadow: #b30024;
+    --purple: #b84dff;
+    --purple-shadow: #7a00cc;
+}
+* {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    font-family: 'Rubik', sans-serif;
+    margin: 0;
+    padding: 0;
+}
+body {
+    background: radial-gradient(circle at top, #36217a, var(--bg-dark));
+    color: #fff;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+.screen {
+    display: none;
+    flex-direction: column;
+    height: 100%;
+    padding: 16px;
+    justify-content: space-between;
+    animation: fadeIn 0.2s ease-out;
+}
+.screen.active {
+    display: flex;
+}
+@keyframes fadeIn {
+    from { opacity: 0; transform: scale(0.97); }
+    to { opacity: 1; transform: scale(1); }
+}
+.btn {
+    border: 3px solid #000;
+    border-radius: 14px;
+    padding: 14px 20px;
+    font-size: 18px;
+    font-weight: 900;
+    text-transform: uppercase;
+    color: #fff;
+    text-shadow: 2px 2px 0 #000;
+    cursor: pointer;
+    transition: transform 0.08s;
+    text-align: center;
+    width: 100%;
+}
+.btn:active {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 #000 !important;
+}
+.btn-yellow {
+    background: var(--yellow);
+    color: #111;
+    text-shadow: none;
+    box-shadow: 0 5px 0 var(--yellow-shadow), 0 6px 0 #000;
+}
+.btn-blue {
+    background: var(--blue);
+    box-shadow: 0 5px 0 var(--blue-shadow), 0 6px 0 #000;
+}
+.btn-green {
+    background: var(--green);
+    box-shadow: 0 5px 0 var(--green-shadow), 0 6px 0 #000;
+}
+.btn-red {
+    background: var(--red);
+    box-shadow: 0 5px 0 var(--red-shadow), 0 6px 0 #000;
+}
+.btn-purple {
+    background: var(--purple);
+    box-shadow: 0 5px 0 var(--purple-shadow), 0 6px 0 #000;
+}
+.title-logo {
+    font-size: 38px;
+    font-weight: 900;
+    font-style: italic;
+    text-align: center;
+    color: var(--yellow);
+    text-shadow: 3px 3px 0 #000, -1px -1px 0 #000;
+    letter-spacing: 1px;
+    margin-top: 20px;
+}
+.card {
+    background: var(--panel-bg);
+    border: 3px solid #000;
+    border-radius: 18px;
+    padding: 16px;
+    box-shadow: 0 6px 0 rgba(0,0,0,0.5);
+}
+input[type="text"] {
+    width: 100%;
+    padding: 14px;
+    border-radius: 12px;
+    border: 3px solid #000;
+    font-size: 20px;
+    font-weight: 700;
+    text-align: center;
+    background: #fff;
+    color: #111;
+    outline: none;
+    margin: 15px 0;
+}
+.canvas-box {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: rgba(0,0,0,0.3);
+    border: 3px solid #000;
+    border-radius: 18px;
+    padding: 10px;
+    position: relative;
+}
+.parts-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    max-height: 36vh;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+.part-btn {
+    background: #3d2985;
+    border: 2px solid #000;
+    border-radius: 10px;
+    padding: 10px;
+    color: #fff;
+    font-weight: 700;
+    font-size: 13px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+}
+.part-btn span {
+    color: var(--yellow);
+}
+.top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(0,0,0,0.4);
+    padding: 10px 14px;
+    border-radius: 14px;
+    border: 2px solid #000;
+}
+.xp-bar-wrap {
+    width: 100%;
+    height: 14px;
+    background: #111;
+    border-radius: 8px;
+    border: 2px solid #000;
+    overflow: hidden;
+    margin-top: 6px;
+}
+.xp-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #00e676, #00aaff);
+    width: 0%;
+    transition: width 0.3s;
+}
+.scroll-list {
+    flex: 1;
+    overflow-y: auto;
+    margin: 12px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.item-row {
+    background: var(--panel-bg);
+    border: 3px solid #000;
+    border-radius: 14px;
+    padding: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.badge {
+    padding: 4px 8px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 900;
+    border: 2px solid #000;
+}
+.badge-free { background: #4caf50; color: #fff; }
+.badge-star { background: var(--yellow); color: #111; }
+.badge-set { background: var(--purple); color: #fff; }
+.arena-fighters {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 10px;
+}
+.fighter-card {
+    width: 47%;
+    background: rgba(0,0,0,0.35);
+    border: 3px solid #000;
+    border-radius: 14px;
+    padding: 8px;
+    text-align: center;
+}
+.hearts {
+    font-size: 18px;
+    letter-spacing: 2px;
+    margin-top: 4px;
+}
+.swipe-zone {
+    flex: 1;
+    margin: 12px 0;
+    background: rgba(0,0,0,0.45);
+    border: 4px dashed var(--yellow);
+    border-radius: 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+    touch-action: none;
+}
+.arrow-display {
+    font-size: 95px;
+    font-weight: 900;
+    color: var(--yellow);
+    text-shadow: 4px 4px 0 #000;
+    transition: transform 0.1s;
+}
+.timer-bar {
+    width: 80%;
+    height: 12px;
+    background: #111;
+    border: 2px solid #000;
+    border-radius: 8px;
+    overflow: hidden;
+    margin-top: 16px;
+}
+.timer-fill {
+    height: 100%;
+    background: var(--red);
+    width: 100%;
+}
+.nav-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
 </style>
 </head>
 <body>
-<div class="top-bar">
-  <div class="badge">🐾 <span id="playerName">Монстр</span></div>
-  <div class="badge" style="color:#33ccff">⚡ УР. <span id="lvlText">1</span>/5000</div>
-  <div class="badge" style="color:#ffe600">🎒 Вещей: <span id="gearCount">5</span></div>
+<div id="screen-name" class="screen active">
+    <div class="title-logo">MONSTERSWIPE</div>
+    <div class="card">
+        <h2 style="text-align:center; margin-bottom:8px;">ПРИДУМАЙ ИМЯ МОНСТРУ</h2>
+        <p style="text-align:center; font-size:13px; color:#ccc;">Под этим именем тебя увидят соперники на арене</p>
+        <input type="text" id="monster-name-input" placeholder="Например: Громила..." maxlength="16">
+        <button class="btn btn-yellow" onclick="goToCreator()">ДАЛЕЕ К СОЗДАНИЮ ➔</button>
+    </div>
+    <div style="text-align:center; font-size:12px; color:#887bb0;">PvP Арена • 5000 Уровней • Трофеи</div>
 </div>
 
-<!-- ШАГ 1: ЛОГОТИП ИЗ БУКВ-МОНСТРОВ И ИМЯ БОЙЦА -->
-<div id="screen-name" class="screen full-height active" style="justify-content:center;align-items:center">
-  <div class="card" style="text-align:center;width:100%;max-width:440px">
-    <canvas id="logoCanvas" width="520" height="115" style="width:100%;max-width:360px;height:auto;display:block;margin:0 auto 4px"></canvas>
-    <p style="font-size:12px;color:#ccc;margin:0 0 6px;font-weight:700">Шаг 1 из 2: Придумай имя своему чемпиону</p>
-    <input type="text" id="heroNameInput" class="name-input" maxlength="14" placeholder="Введи имя монстра..."/>
-    <button id="btnNextBuilder" class="bs-btn blue" style="width:100%;padding:14px;font-size:15px" onclick="goToMonsterBuilder()">
-      ДАЛЕЕ: СОБРАТЬ МОНСТРА ➡️
-    </button>
-  </div>
-</div>
-
-<!-- ШАГ 2: СБОРКА МОНСТРА -->
-<div id="screen-creator" class="screen full-height">
-  <div style="text-align:center;font-weight:900;font-size:14px;color:#ffe600;text-shadow:0 2px 0 #000">🧬 ШАГ 2: СОБЕРИ СВОЕГО МОНСТРА!</div>
-  <div class="stage" style="min-height:170px;max-height:195px"><canvas id="creatorCanvas" class="monster-canvas" style="width:180px;height:180px" width="260" height="260"></canvas></div>
-  <div class="tabs" id="creatorTabs"></div>
-  <div class="grid-items" id="creatorGrid" style="flex:1"></div>
-  <button class="bs-btn green" style="width:100%;padding:13px;font-size:15px;flex-shrink:0" onclick="finishCharacterCreation()">🚀 ГОТОВО! В АРЕНУ</button>
+<div id="screen-creator" class="screen">
+    <h2 style="text-align:center; text-shadow: 2px 2px 0 #000;">СОЗДАЙ МОНСТРА: <span id="creator-name-label" style="color:var(--yellow)"></span></h2>
+    <div class="canvas-box"><canvas id="creator-canvas" width="220" height="220"></canvas></div>
+    <div class="parts-grid">
+        <div class="part-btn" onclick="cyclePart('body')">Туловище <span id="val-body">1/4</span></div>
+        <div class="part-btn" onclick="cyclePart('fur')">Шерсть/Цвет <span id="val-fur">1/6</span></div>
+        <div class="part-btn" onclick="cyclePart('eyes')">Глаза <span id="val-eyes">1/4</span></div>
+        <div class="part-btn" onclick="cyclePart('horns')">Рога <span id="val-horns">1/4</span></div>
+        <div class="part-btn" onclick="cyclePart('ears')">Уши <span id="val-ears">1/4</span></div>
+        <div class="part-btn" onclick="cyclePart('arms')">Руки/Лапы <span id="val-arms">1/4</span></div>
+        <div class="part-btn" onclick="cyclePart('legs')">Ноги <span id="val-legs">1/4</span></div>
+        <div class="part-btn" style="background:var(--blue);" onclick="randomizeMonster()">🎲 СЛУЧАЙНЫЙ</div>
+    </div>
+    <button class="btn btn-green" onclick="finishCreation()">В ИГРУ! ✔</button>
 </div>
 
 <div id="screen-lobby" class="screen">
-  <div class="stage"><canvas id="lobbyCanvas" class="monster-canvas" width="260" height="260"></canvas></div>
-  <div class="card">
-    <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800"><span>Прокачка (внешность неизменна)</span><span id="xpText">0 / 100 XP</span></div>
-    <div class="xp-bar-wrap"><div id="xpFill" class="xp-bar-fill"></div></div>
-    <div style="display:flex;gap:6px;margin-top:6px">
-      <button class="bs-btn blue" style="flex:1" onclick="trainMonster()">💪 Тренировка (+50 XP)</button>
-      <button class="bs-btn orange" onclick="boost100Lvl()">🚀 +100 Ур.</button>
-    </div>
-  </div>
-  <button class="bs-btn green" style="width:100%;padding:13px;font-size:14px;flex-shrink:0" onclick="openStakeModal()">⚔️ ВЫЗВАТЬ НА ДУЭЛЬ (ВЫБРАТЬ СТАВКУ)</button>
-</div>
-
-<div id="screen-editor" class="screen">
-  <div class="stage" style="min-height:145px;max-height:170px"><canvas id="editorCanvas" class="monster-canvas" style="width:155px;height:155px" width="260" height="260"></canvas></div>
-  <div class="tabs" id="editorTabs"></div>
-  <div class="grid-items" id="editorGrid"></div>
-</div>
-
-<div id="screen-wardrobe" class="screen">
-  <div class="stage" style="min-height:145px;max-height:170px"><canvas id="wardrobeCanvas" class="monster-canvas" style="width:155px;height:155px" width="260" height="260"></canvas></div>
-  <div class="tabs" id="wardrobeTabs"></div>
-  <div class="grid-items" id="wardrobeGrid"></div>
-</div>
-
-<div id="screen-battle" class="screen full-height">
-  <div class="battle-arena" id="swipeArea">
     <div>
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <div class="badge" style="color:#ff9f1a">🔥 x<span id="speedMult">1.0</span></div>
-        <div class="badge">⏱️ <span id="battleSec">0</span> сек</div>
-        <button class="bs-btn red" style="padding:4px 9px;font-size:10px" onclick="abortBattle()">Сдаться</button>
-      </div>
-      <div class="stake-banner" id="activeStakeBanner"><span>Ты: <b id="myStakeLabel">—</b></span><span>Враг: <b id="enemyStakeLabel">—</b></span></div>
+        <div class="top-bar">
+            <div>
+                <div style="font-weight:900; font-size:18px;" id="lobby-name">Монстр</div>
+                <div style="font-size:13px; color:var(--yellow);">Уровень <span id="lobby-lvl">1</span> / 5000</div>
+            </div>
+            <div style="text-align:right;">
+                <div style="font-weight:900; color:var(--yellow); font-size:18px;">⭐ <span id="lobby-stars">250</span></div>
+                <div style="font-size:11px; color:#ccc;">Баланс Stars</div>
+            </div>
+        </div>
+        <div class="xp-bar-wrap"><div class="xp-bar-fill" id="lobby-xp-fill"></div></div>
+        <div style="text-align:right; font-size:11px; margin-top:3px; color:#ccc;">Опыт: <span id="lobby-xp-text">0 / 100</span> XP</div>
     </div>
-    <div class="fighters-row">
-      <div class="fighter-col"><div class="hearts" id="myHearts">❤️❤️❤️</div><canvas id="battleMyCanvas" class="mini-canvas" width="260" height="260"></canvas><div class="badge" style="font-size:10px">ВЫ (Ур.<span id="bMyLvl">1</span>)</div></div>
-      <div style="font-size:20px;font-weight:900;color:#ffe600">VS</div>
-      <div class="fighter-col"><div class="hearts" id="enemyHearts">❤️❤️❤️</div><canvas id="battleEnemyCanvas" class="mini-canvas" width="260" height="260"></canvas><div class="badge" style="font-size:10px" id="enemyName">Враг</div></div>
+    <div class="canvas-box" style="flex:1; margin: 12px 0;">
+        <canvas id="lobby-canvas" width="240" height="240"></canvas>
+        <button onclick="openScreen('screen-creator')" style="position:absolute; top:10px; right:10px; background:var(--blue); border:2px solid #000; border-radius:8px; padding:6px 10px; color:#fff; font-weight:700; font-size:12px;">✏️ Внешность</button>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:10px;">
+        <button class="btn btn-red" onclick="openStakeModal()">⚔️ ВЫЗОВ НА БОЙ (PvP)</button>
+        <div class="nav-row">
+            <button class="btn btn-purple" onclick="openInventory()">🎒 ВЕЩИ (<span id="inv-count">0</span>)</button>
+            <button class="btn btn-yellow" onclick="openShop()">🛒 МАГАЗИН ⭐</button>
+        </div>
+    </div>
+</div>
+
+<div id="screen-inventory" class="screen">
+    <h2 style="text-align:center;">🎒 МОИ ВЕЩИ И БРОНЯ</h2>
+    <p style="text-align:center; font-size:12px; color:#ccc;">Нажми «Надеть», чтобы вещь отображалась на монстре</p>
+    <div class="scroll-list" id="inventory-list"></div>
+    <button class="btn btn-blue" onclick="openScreen('screen-lobby')">⬅ НАЗАД В ЛОББИ</button>
+</div>
+
+<div id="screen-shop" class="screen">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2>🛒 МАГАЗИН ⭐</h2>
+        <div class="badge badge-star">⭐ <span id="shop-stars">250</span></div>
+    </div>
+    <p style="font-size:12px; color:#ccc; margin-top:4px;">От дешевых ботинок до легендарных сетов за 200 ⭐</p>
+    <div class="scroll-list" id="shop-list"></div>
+    <button class="btn btn-blue" onclick="openScreen('screen-lobby')">⬅ НАЗАД В ЛОББИ</button>
+</div>
+
+<div id="screen-stake" class="screen">
+    <h2 style="text-align:center; color:var(--yellow);">⚔️ ВЫБЕРИ СТАВКУ НА БОЙ</h2>
+    <p style="text-align:center; font-size:12px; color:#ccc;">Соперник поставит вещь такой же категории и цены. Победитель забирает ставку!</p>
+    <div class="scroll-list" id="stake-list"></div>
+    <button class="btn btn-blue" onclick="openScreen('screen-lobby')">ОТМЕНА</button>
+</div>
+
+<div id="screen-battle" class="screen">
+    <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:900;">
+        <span style="color:var(--yellow);">Ставка: <span id="battle-stake-name">Опыт</span></span>
+        <span style="color:var(--green);">Скорость: <span id="battle-speed">1.0x</span></span>
+    </div>
+    <div class="arena-fighters">
+        <div class="fighter-card">
+            <div style="font-size:13px; font-weight:900;" id="p1-name">Ты</div>
+            <canvas id="p1-canvas" width="110" height="110"></canvas>
+            <div class="hearts" id="p1-hearts">❤️❤️❤️</div>
+        </div>
+        <div style="font-weight:900; font-size:20px; color:var(--red);">VS</div>
+        <div class="fighter-card">
+            <div style="font-size:13px; font-weight:900;" id="p2-name">Соперник</div>
+            <canvas id="p2-canvas" width="110" height="110"></canvas>
+            <div class="hearts" id="p2-hearts">❤️❤️❤️</div>
+        </div>
+    </div>
+    <div class="swipe-zone" id="swipe-zone">
+        <div style="font-size:13px; color:#ccc; margin-bottom:8px;">ПРОВЕДИ ПАЛЬЦЕМ ПО СТРЕЛКЕ!</div>
+        <div class="arrow-display" id="arrow-display">⬆️</div>
+        <div class="timer-bar"><div class="timer-fill" id="timer-fill"></div></div>
+    </div>
+    <button class="btn btn-red" style="padding:10px; font-size:14px;" onclick="endBattle(false, true)">СДАТЬСЯ</button>
+</div>
+
+<div id="screen-result" class="screen" style="justify-content:center; gap:20px; text-align:center;">
+    <h1 id="result-title" style="font-size:42px; text-shadow:3px 3px 0 #000;">ПОБЕДА!</h1>
+    <div class="card" id="result-desc" style="font-size:16px; line-height:1.5;"></div>
+    <button class="btn btn-yellow" onclick="openScreen('screen-lobby')">В ЛОББИ</button>
+</div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.expand(); tg.ready(); }
+
+const CATALOG = [
+    { id: 'free_boots', name: 'Рваные кеды', slot: 'feet', price: 0, type: 'free', color: '#8d6e63', icon: '👟' },
+    { id: 'free_glasses', name: 'Бумажные очки', slot: 'head', price: 0, type: 'free', color: '#4fc3f7', icon: '👓' },
+    { id: 'free_bag', name: 'Старый рюкзак', slot: 'back', price: 0, type: 'free', color: '#81c784', icon: '🎒' },
+    { id: 'free_hat', name: 'Кепка новичка', slot: 'head', price: 0, type: 'free', color: '#ffb74d', icon: '🧢' },
+    { id: 'free_wings', name: 'Картонные крылья', slot: 'back', price: 0, type: 'free', color: '#e0e0e0', icon: '🪽' },
+    { id: 'star_boots', name: 'Сапоги-скороходы', slot: 'feet', price: 10, type: 'star', color: '#ff5252', icon: '👢' },
+    { id: 'star_greaves', name: 'Титановые поножи', slot: 'feet', price: 20, type: 'star', color: '#90a4ae', icon: '🦿' },
+    { id: 'star_armor', name: 'Кибер-броня', slot: 'body', price: 45, type: 'star', color: '#00e5ff', icon: '🦺' },
+    { id: 'star_wings', name: 'Огненные крылья', slot: 'back', price: 70, type: 'star', color: '#ff6d00', icon: '🔥' },
+    { id: 'star_crown', name: 'Корона Чемпиона', slot: 'head', price: 100, type: 'star', color: '#ffd600', icon: '👑' },
+    { id: 'set_knight', name: 'Сет: Золотой Рыцарь', slot: 'set', price: 200, type: 'set', color: '#ffd700', icon: '🛡️' },
+    { id: 'set_cyber', name: 'Сет: Кибер-Демон', slot: 'set', price: 200, type: 'set', color: '#d500f9', icon: '🤖' }
+];
+
+const FUR_COLORS = ['#ff4081', '#00e5ff', '#76ff03', '#ffea00', '#d500f9', '#ff6e40'];
+
+let state = JSON.parse(localStorage.getItem('monsterswipe_save')) || {
+    created: false,
+    name: 'Монстр',
+    level: 1,
+    xp: 0,
+    stars: 250,
+    parts: { body: 0, fur: 0, eyes: 0, horns: 0, ears: 0, arms: 0, legs: 0 },
+    inventory: [ { uid: 1, itemId: 'free_hat' }, { uid: 2, itemId: 'free_boots' } ],
+    equipped: { head: null, body: null, back: null, feet: null, set: null }
+};
+
+function saveState() { localStorage.setItem('monsterswipe_save', JSON.stringify(state)); }
+function getRequiredXp(lvl) { return 100 + (lvl - 1) * 50; }
+
+function openScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    if (id === 'screen-lobby') updateLobby();
+    if (id === 'screen-creator') drawMonster('creator-canvas', state.parts, state.equipped);
+}
+
+function goToCreator() {
+    const val = document.getElementById('monster-name-input').value.trim();
+    if (!val) { alert('Введи имя своего монстра!'); return; }
+    state.name = val;
+    document.getElementById('creator-name-label').innerText = state.name;
+    openScreen('screen-creator');
+    updateCreatorLabels();
+}
+
+function cyclePart(part) {
+    const max = part === 'fur' ? 6 : 4;
+    state.parts[part] = (state.parts[part] + 1) % max;
+    updateCreatorLabels();
+    drawMonster('creator-canvas', state.parts, state.equipped);
+}
+
+function randomizeMonster() {
+    state.parts = {
+        body: Math.floor(Math.random() * 4),
+        fur: Math.floor(Math.random() * 6),
+        eyes: Math.floor(Math.random() * 4),
+        horns: Math.floor(Math.random() * 4),
+        ears: Math.floor(Math.random() * 4),
+        arms: Math.floor(Math.random() * 4),
+        legs: Math.floor(Math.random() * 4)
+    };
+    updateCreatorLabels();
+    drawMonster('creator-canvas', state.parts, state.equipped);
+}
+
+function updateCreatorLabels() {
+    document.getElementById('val-body').innerText = `${state.parts.body + 1}/4`;
+    document.getElementById('val-fur').innerText = `${state.parts.fur + 1}/6`;
+    document.getElementById('val-eyes').innerText = `${state.parts.eyes + 1}/4`;
+    document.getElementById('val-horns').innerText = `${state.parts.horns + 1}/4`;
+    document.getElementById('val-ears').innerText = `${state.parts.ears + 1}/4`;
+    document.getElementById('val-arms').innerText = `${state.parts.arms + 1}/4`;
+    document.getElementById('val-legs').innerText = `${state.parts.legs + 1}/4`;
+}
+
+function finishCreation() {
+    state.created = true;
+    saveState();
+    openScreen('screen-lobby');
+}
+
+function drawMonster(canvasId, parts, equipped) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    const scale = w / 220;
+    ctx.scale(scale, scale);
+
+    const color = FUR_COLORS[parts.fur] || '#ff4081';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#000';
+
+    if (equipped?.back || equipped?.set) {
+        ctx.fillStyle = equipped.set === 'set_knight' ? '#ffd700' : (equipped.back === 'star_wings' ? '#ff6d00' : '#81c784');
+        ctx.beginPath();
+        ctx.ellipse(-55, -10, 28, 16, -0.4, 0, Math.PI * 2);
+        ctx.ellipse(55, -10, 28, 16, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+    }
+
+    ctx.fillStyle = color;
+    const legW = parts.legs === 1 ? 26 : 18;
+    ctx.fillRect(-32, 42, legW, 38);
+    ctx.strokeRect(-32, 42, legW, 38);
+    ctx.fillRect(12, 42, legW, 38);
+    ctx.strokeRect(12, 42, legW, 38);
+
+    if (equipped?.feet || equipped?.set) {
+        ctx.fillStyle = equipped.set ? '#ffd700' : '#ff5252';
+        ctx.fillRect(-36, 65, legW + 8, 18);
+        ctx.strokeRect(-36, 65, legW + 8, 18);
+        ctx.fillRect(8, 65, legW + 8, 18);
+        ctx.strokeRect(8, 65, legW + 8, 18);
+    }
+
+    ctx.fillStyle = color;
+    if (parts.arms % 2 === 0) {
+        ctx.beginPath();
+        ctx.roundRect(-72, -15, 25, 48, 12);
+        ctx.roundRect(47, -15, 25, 48, 12);
+        ctx.fill();
+        ctx.stroke();
+    } else {
+        ctx.beginPath();
+        ctx.arc(-62, 10, 18, 0, Math.PI * 2);
+        ctx.arc(62, 10, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+    }
+
+    ctx.fillStyle = color;
+    if (parts.ears === 1) {
+        ctx.beginPath();
+        ctx.ellipse(-45, -45, 10, 26, -0.5, 0, Math.PI * 2);
+        ctx.ellipse(45, -45, 10, 26, 0.5, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+    } else if (parts.ears === 2) {
+        ctx.beginPath();
+        ctx.arc(-44, -42, 14, 0, Math.PI * 2);
+        ctx.arc(44, -42, 14, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+    }
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    if (parts.body === 0) ctx.roundRect(-48, -50, 96, 100, 28);
+    else if (parts.body === 1) ctx.arc(0, 0, 52, 0, Math.PI * 2);
+    else if (parts.body === 2) { ctx.moveTo(0, -60); ctx.lineTo(55, 50); ctx.lineTo(-55, 50); ctx.closePath(); }
+    else ctx.roundRect(-42, -58, 84, 108, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    if (equipped?.body || equipped?.set) {
+        ctx.fillStyle = equipped.set === 'set_knight' ? '#ffd700' : (equipped.set === 'set_cyber' ? '#d500f9' : '#00e5ff');
+        ctx.beginPath();
+        ctx.roundRect(-38, -5, 76, 48, 10);
+        ctx.fill();
+        ctx.stroke();
+    }
+
+    ctx.fillStyle = '#fff59d';
+    if (parts.horns > 0) {
+        ctx.beginPath();
+        ctx.moveTo(-28, -48); ctx.lineTo(-38, -80); ctx.lineTo(-14, -52);
+        ctx.moveTo(28, -48); ctx.lineTo(38, -80); ctx.lineTo(14, -52);
+        ctx.fill(); ctx.stroke();
+    }
+
+    ctx.fillStyle = '#fff';
+    if (parts.eyes === 0) {
+        ctx.beginPath();
+        ctx.arc(-18, -22, 13, 0, Math.PI * 2);
+        ctx.arc(18, -22, 13, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.arc(-16, -22, 6, 0, Math.PI * 2);
+        ctx.arc(16, -22, 6, 0, Math.PI * 2);
+        ctx.fill();
+    } else if (parts.eyes === 1) {
+        ctx.beginPath();
+        ctx.arc(0, -22, 18, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ff1744';
+        ctx.beginPath();
+        ctx.arc(0, -22, 8, 0, Math.PI * 2);
+        ctx.fill();
+    } else {
+        ctx.beginPath();
+        ctx.arc(-18, -20, 11, 0, Math.PI * 2);
+        ctx.arc(18, -20, 11, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#000';
+        ctx.fillRect(-28, -32, 22, 6);
+        ctx.fillRect(6, -32, 22, 6);
+    }
+
+    ctx.fillStyle = '#111';
+    ctx.beginPath();
+    ctx.roundRect(-20, 4, 40, 14, 6);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(-14, 4, 6, 6);
+    ctx.fillRect(8, 4, 6, 6);
+
+    if (equipped?.head || equipped?.set) {
+        ctx.fillStyle = equipped.set ? '#ffd700' : '#ffd600';
+        ctx.beginPath();
+        ctx.moveTo(-30, -48); ctx.lineTo(-22, -74); ctx.lineTo(-8, -56);
+        ctx.lineTo(0, -78); ctx.lineTo(8, -56); ctx.lineTo(22, -74); ctx.lineTo(30, -48);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+    }
+
+    ctx.restore();
+}
+
+function updateLobby() {
+    document.getElementById('lobby-name').innerText = state.name;
+    document.getElementById('lobby-lvl').innerText = state.level;
+    document.getElementById('lobby-stars').innerText = state.stars;
+    document.getElementById('inv-count').innerText = state.inventory.length;
+    const reqXp = getRequiredXp(state.level);
+    const pct = Math.min(100, Math.floor((state.xp / reqXp) * 100));
+    document.getElementById('lobby-xp-fill').style.width = pct + '%';
+    document.getElementById('lobby-xp-text').innerText = `${state.xp} / ${reqXp}`;
+    drawMonster('lobby-canvas', state.parts, state.equipped);
+}
+
+function openInventory() {
+    const list = document.getElementById('inventory-list');
+    list.innerHTML = '';
+    if (state.inventory.length === 0) {
+        list.innerHTML = '<div style="text-align:center; color:#ccc; margin-top:30px;">У тебя пока нет вещей. Выиграй бой на опыт, чтобы выбить трофей!</div>';
+    } else {
+        state.inventory.forEach(inv => {
+            const item = CATALOG.find(c => c.id === inv.itemId);
+            if (!item) return;
+            const isEquipped = state.equipped[item.slot] === item.id;
+            const row = document.createElement('div');
+            row.className = 'item-row';
+            row.innerHTML = `<div><div style="font-weight:900; font-size:15px;">${item.icon} ${item.name}</div><div style="font-size:12px; color:#ccc; margin-top:4px;">${item.price === 0 ? '<span class="badge badge-free">Бесплатная</span>' : `<span class="badge badge-star">⭐ ${item.price}</span>`}</div></div><button class="btn ${isEquipped ? 'btn-red' : 'btn-green'}" style="width:auto; padding:8px 14px; font-size:13px;" onclick="toggleEquip('${item.id}', '${item.slot}')">${isEquipped ? 'СНЯТЬ' : 'НАДЕТЬ'}</button>`;
+            list.appendChild(row);
+        });
+    }
+    openScreen('screen-inventory');
+}
+
+function toggleEquip(itemId, slot) {
+    if (state.equipped[slot] === itemId) {
+        state.equipped[slot] = null;
+    } else {
+        if (slot === 'set') {
+            state.equipped = { head: null, body: null, back: null, feet: null, set: itemId };
+        } else {
+            state.equipped.set = null;
+            state.equipped[slot] = itemId;
+        }
+    }
+    saveState();
+    openInventory();
+}
+
+function openShop() {
+    document.getElementById('shop-stars').innerText = state.stars;
+    const list = document.getElementById('shop-list');
+    list.innerHTML = '';
+    CATALOG.filter(i => i.price > 0).forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        row.innerHTML = `<div><div style="font-weight:900; font-size:15px;">${item.icon} ${item.name}</div><div style="font-size:12px; color:#ccc; margin-top:4px;">${item.type === 'set' ? '<span class="badge badge-set">КОСТЮМ</span>' : 'Легендарная часть'}</div></div><button class="btn btn-yellow" style="width:auto; padding:8px 14px; font-size:14px;" onclick="buyItem('${item.id}')">⭐ ${item.price}</button>`;
+        list.appendChild(row);
+    });
+    openScreen('screen-shop');
+}
+
+function buyItem(itemId) {
+    const item = CATALOG.find(c => c.id === itemId);
+    if (!item) return;
+    if (state.stars < item.price) { alert('Недостаточно Stars! Пополни баланс.'); return; }
+    state.stars -= item.price;
+    state.inventory.push({ uid: Date.now(), itemId: item.id });
+    saveState();
+    document.getElementById('shop-stars').innerText = state.stars;
+    alert(`Куплено: ${item.name}!`);
+}
+
+let currentBet = null;
+let enemyBetItem = null;
+
+function openStakeModal() {
+    const list = document.getElementById('stake-list');
+    list.innerHTML = '';
+    const xpRow = document.createElement('div');
+    xpRow.className = 'item-row';
+    xpRow.innerHTML = `<div><div style="font-weight:900; font-size:15px;">⚡ Бой на опыт (+10 XP)</div><div style="font-size:12px; color:#ccc;">Шанс выбить бесплатную вещь после победы</div></div><button class="btn btn-green" style="width:auto; padding:8px 14px; font-size:13px;" onclick="startBattle(null)">В БОЙ</button>`;
+    list.appendChild(xpRow);
+
+    state.inventory.forEach(inv => {
+        const item = CATALOG.find(c => c.id === inv.itemId);
+        if (!item) return;
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        row.innerHTML = `<div><div style="font-weight:900; font-size:15px;">${item.icon} ${item.name}</div><div style="font-size:12px; color:#ccc;">${item.price === 0 ? 'Ставка: Бесплатная vs Бесплатная' : `Ставка: ⭐ ${item.price} vs ⭐ ${item.price}`}</div></div><button class="btn btn-red" style="width:auto; padding:8px 14px; font-size:13px;" onclick="startBattle(${inv.uid})">ПОСТАВИТЬ</button>`;
+        list.appendChild(row);
+    });
+    openScreen('screen-stake');
+}
+
+let p1Errors = 0;
+let p2Errors = 0;
+let battleActive = false;
+let currentDir = 'UP';
+let battleStartTime = 0;
+let arrowDeadline = 0;
+let arrowDuration = 1800;
+let animFrame = null;
+
+const DIRS = [
+    { code: 'UP', symbol: '⬆️' },
+    { code: 'DOWN', symbol: '⬇️' },
+    { code: 'LEFT', symbol: '⬅️' },
+    { code: 'RIGHT', symbol: '➡️' }
+];
+
+function startBattle(betUid) {
+    currentBet = null;
+    enemyBetItem = null;
+    if (betUid !== null) {
+        const invObj = state.inventory.find(i => i.uid === betUid);
+        const itemObj = CATALOG.find(c => c.id === invObj.itemId);
+        currentBet = { uid: betUid, item: itemObj };
+        const matching = CATALOG.filter(c => c.price === itemObj.price);
+        enemyBetItem = matching[Math.floor(Math.random() * matching.length)];
+        document.getElementById('battle-stake-name').innerText = `${itemObj.icon} ${itemObj.name}`;
+    } else {
+        document.getElementById('battle-stake-name').innerText = '⚡ Опыт + Дроп';
+    }
+
+    const enemyNames = ['Зубастик', 'Крабстер', 'Роблоксер', 'Спайк', 'МегаМонстр', 'Тень'];
+    const enemyParts = {
+        body: Math.floor(Math.random() * 4),
+        fur: Math.floor(Math.random() * 6),
+        eyes: Math.floor(Math.random() * 4),
+        horns: Math.floor(Math.random() * 4),
+        ears: Math.floor(Math.random() * 4),
+        arms: Math.floor(Math.random() * 4),
+        legs: Math.floor(Math.random() * 4)
+    };
+    const enemyEq = { head: null, body: null, back: null, feet: null, set: null };
+    if (enemyBetItem) enemyEq[enemyBetItem.slot] = enemyBetItem.id;
+
+    document.getElementById('p1-name').innerText = state.name;
+    document.getElementById('p2-name').innerText = enemyNames[Math.floor(Math.random() * enemyNames.length)];
+    p1Errors = 0;
+    p2Errors = 0;
+    updateHearts();
+    openScreen('screen-battle');
+    drawMonster('p1-canvas', state.parts, state.equipped);
+    drawMonster('p2-canvas', enemyParts, enemyEq);
+    battleActive = true;
+    battleStartTime = performance.now();
+    nextArrow();
+    animFrame = requestAnimationFrame(battleLoop);
+}
+
+function updateHearts() {
+    document.getElementById('p1-hearts').innerText = '❤️'.repeat(3 - p1Errors) + '🖤'.repeat(p1Errors);
+    document.getElementById('p2-hearts').innerText = '❤️'.repeat(3 - p2Errors) + '🖤'.repeat(p2Errors);
+}
+
+function nextArrow() {
+    const elapsedSec = (performance.now() - battleStartTime) / 1000;
+    const speedTier = Math.floor(elapsedSec / 10);
+    const speedMult = (1 + speedTier * 0.25).toFixed(2);
+    document.getElementById('battle-speed').innerText = speedMult + 'x';
+    arrowDuration = Math.max(550, 1800 - speedTier * 250);
+    const pick = DIRS[Math.floor(Math.random() * DIRS.length)];
+    currentDir = pick.code;
+    const el = document.getElementById('arrow-display');
+    el.innerText = pick.symbol;
+    el.style.transform = 'scale(1.2)';
+    setTimeout(() => { if(el) el.style.transform = 'scale(1)'; }, 90);
+    arrowDeadline = performance.now() + arrowDuration;
+}
+
+function battleLoop(now) {
+    if (!battleActive) return;
+    const remaining = arrowDeadline - now;
+    const pct = Math.max(0, (remaining / arrowDuration) * 100);
+    document.getElementById('timer-fill').style.width = pct + '%';
+    if (remaining <= 0) { registerPlayerMistake(); }
+    else { animFrame = requestAnimationFrame(battleLoop); }
+}
+
+function registerPlayerMistake() {
+    p1Errors++;
+    updateHearts();
+    if (p1Errors >= 3) { endBattle(false); }
+    else { nextArrow(); animFrame = requestAnimationFrame(battleLoop); }
+}
+
+function handleSwipe(dir) {
+    if (!battleActive) return;
+    if (dir === currentDir) {
+        const elapsedSec = (performance.now() - battleStartTime) / 1000;
+        const enemyFailChance = Math.min(0.45, 0.12 + Math.floor(elapsedSec / 10) * 0.08);
+        if (Math.random() < enemyFailChance) {
+            p2Errors++;
+            updateHearts();
+            if (p2Errors >= 3) { endBattle(true); return; }
+        }
+        nextArrow();
+    } else { registerPlayerMistake(); }
+}
+
+function endBattle(playerWon, surrendered = false) {
+    battleActive = false;
+    cancelAnimationFrame(animFrame);
+    const title = document.getElementById('result-title');
+    const desc = document.getElementById('result-desc');
+    if (playerWon) {
+        title.innerText = '🏆 ПОБЕДА!';
+        title.style.color = 'var(--yellow)';
+        state.xp += 10;
+        let lvlUpText = '';
+        while (state.level < 5000 && state.xp >= getRequiredXp(state.level)) {
+            state.xp -= getRequiredXp(state.level);
+            state.level++;
+            lvlUpText = `<br>🎉 <b>Новый уровень: ${state.level}!</b>`;
+        }
+        let lootText = '';
+        if (currentBet && enemyBetItem) {
+            state.inventory.push({ uid: Date.now(), itemId: enemyBetItem.id });
+            lootText = `<br>🎁 Ты забрал ставку соперника: <b>${enemyBetItem.icon} ${enemyBetItem.name}</b>!`;
+        } else {
+            const freePool = CATALOG.filter(c => c.type === 'free');
+            const drop = freePool[Math.floor(Math.random() * freePool.length)];
+            state.inventory.push({ uid: Date.now(), itemId: drop.id });
+            lootText = `<br>📦 Выпал трофей: <b>${drop.icon} ${drop.name}</b>!`;
+        }
+        desc.innerHTML = `Соперник совершил 3 ошибки.<br>Получено: <b>+10 XP</b>${lvlUpText}${lootText}`;
+    } else {
+        title.innerText = '💀 ПОРАЖЕНИЕ';
+        title.style.color = 'var(--red)';
+        let lossText = surrendered ? 'Ты сдался в бою.' : 'Ты допустил 3 ошибки.';
+        if (currentBet) {
+            state.inventory = state.inventory.filter(i => i.uid !== currentBet.uid);
+            if (state.equipped[currentBet.item.slot] === currentBet.item.id) { state.equipped[currentBet.item.slot] = null; }
+            lossText += `<br>❌ Соперник забрал твою ставку: <b>${currentBet.item.icon} ${currentBet.item.name}</b>.`;
+        }
+        desc.innerHTML = lossText;
+    }
+    saveState();
+    openScreen('screen-result');
+}
+
+let touchStartX = 0, touchStartY = 0;
+const swipeZone = document.getElementById('swipe-zone');
+swipeZone.addEventListener('touchstart', e => {
+    touchStartX = e.changedTouches[0].screenX;
+    touchStartY = e.changedTouches[0].screenY;
+}, { passive: true });
+swipeZone.addEventListener('touchend', e => {
+    const dx = e.changedTouches[0].screenX - touchStartX;
+    const dy = e.changedTouches[0].screenY - touchStartY;
+    if (Math.abs(dx) < 25 && Math.abs(dy) < 25) return;
+    if (Math.abs(dx) > Math.abs(dy)) { handleSwipe(dx > 0 ? 'RIGHT' : 'LEFT'); }
+    else { handleSwipe(dy > 0 ? 'DOWN' : 'UP'); }
+}, { passive: true });
+document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowUp') handleSwipe('UP');
+    if (e.key === 'ArrowDown') handleSwipe('DOWN');
+    if (e.key === 'ArrowLeft') handleSwipe('LEFT');
+    if (e.key === 'ArrowRight') handleSwipe('RIGHT');
+});
+
+if (state.created) { openScreen('screen-lobby'); }
+</script>
+</body>
+</html>
