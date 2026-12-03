@@ -1,282 +1,122 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>MonsterSwipe</title>
-  <script src="https://telegram.org"></script>
-  <style>
-    * {
-      box-sizing: border-box;
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
-      font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-    }
-    html, body {
-      margin: 0;
-      padding: 0;
-      background: radial-gradient(circle at 50% 25%, #4b2b9e 0%, #1d1547 55%, #0d0a24 100%);
-      color: #fff;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-    }
-    .bs-btn {
-      background: linear-gradient(180deg, #ffe600, #ffaa00);
-      color: #1a1100;
-      border: 3px solid #0b0d1a;
-      border-radius: 14px;
-      padding: 10px 12px;
-      font-weight: 900;
-      font-size: 13px;
-      text-transform: uppercase;
-      box-shadow: 0 4px 0 #0b0d1a, inset 0 2px 0 rgba(255,255,255,0.6);
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
-    }
-    .bs-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #0b0d1a; }
-    .bs-btn.blue { background: linear-gradient(180deg, #33ccff, #0077ff); color: #fff; text-shadow: 0 2px 0 #000; }
-    .bs-btn.green { background: linear-gradient(180deg, #4cd964, #1eab38); color: #fff; text-shadow: 0 2px 0 #000; }
-    .bs-btn.red { background: linear-gradient(180deg, #ff5e7e, #d91e42); color: #fff; text-shadow: 0 2px 0 #000; }
-    .bs-btn.orange { background: linear-gradient(180deg, #ff9f1a, #e65c00); color: #fff; text-shadow: 0 2px 0 #000; }
-    .bs-btn.purple { background: linear-gradient(180deg, #c56cf0, #7d2ae8); color: #fff; text-shadow: 0 2px 0 #000; }
-    .bs-btn:disabled { opacity: 0.45; pointer-events: none; }
-
-    .top-bar {
-      position: fixed;
-      top: 0; left: 0; right: 0;
-      height: 46px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 0 10px;
-      background: rgba(13, 10, 36, 0.92);
-      border-bottom: 3px solid #0b0d1a;
-      z-index: 20;
-    }
-    .badge {
-      background: linear-gradient(180deg, #2d2566, #1b1642);
-      border: 2px solid #0b0d1a;
-      border-radius: 12px;
-      padding: 4px 8px;
-      font-size: 11px;
-      font-weight: 900;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      box-shadow: 0 3px 0 #0b0d1a;
-    }
-    .screen {
-      position: fixed;
-      top: 46px;
-      bottom: 66px;
-      left: 0;
-      right: 0;
-      display: none;
-      flex-direction: column;
-      padding: 10px;
-      overflow-y: auto;
-    }
-    .screen.active { display: flex; }
-    .screen.full-height { bottom: 0; }
-
-    .stage {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 150px;
-      background: radial-gradient(circle, rgba(255,215,0,0.22) 0%, transparent 70%);
-    }
-    canvas.monster-canvas { width: 210px; height: 210px; display: block; }
-
-    .card {
-      background: linear-gradient(180deg, #28215c, #1a1540);
-      border: 3px solid #0b0d1a;
-      border-radius: 16px;
-      padding: 12px;
-      box-shadow: 0 4px 0 #0b0d1a;
-      margin-bottom: 8px;
-      flex-shrink: 0;
-    }
-    .xp-bar-wrap {
-      width: 100%;
-      height: 13px;
-      background: #0d0a24;
-      border: 2px solid #0b0d1a;
-      border-radius: 8px;
-      overflow: hidden;
-      margin: 5px 0;
-    }
-    .xp-bar-fill { height: 100%; background: linear-gradient(90deg, #00e5ff, #4cd964); width: 20%; }
-
-    .name-input {
-      width: 100%;
-      background: #0d0a24;
-      border: 3px solid #33ccff;
-      border-radius: 14px;
-      padding: 12px;
-      color: #fff;
-      font-size: 16px;
-      font-weight: 900;
-      text-align: center;
-      outline: none;
-      margin: 10px 0;
-    }
-    .nav-bar {
-      position: fixed;
-      bottom: 0; left: 0; right: 0;
-      height: 66px;
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-      padding: 6px 8px;
-      background: #0d0a24;
-      border-top: 3px solid #2d2566;
-      z-index: 20;
-    }
-    .nav-btn { padding: 4px 2px; font-size: 11px; flex-direction: column; gap: 2px; }
-
-    .tabs {
-      display: flex;
-      gap: 5px;
-      overflow-x: auto;
-      padding-bottom: 6px;
-      margin-bottom: 6px;
-      flex-shrink: 0;
-    }
-    .tab-btn { padding: 7px 10px; font-size: 11px; white-space: nowrap; }
-
-    .grid-items {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 7px;
-      overflow-y: auto;
-      padding-bottom: 10px;
-    }
-    .item-card {
-      background: linear-gradient(180deg, #251e57, #171238);
-      border: 3px solid #0b0d1a;
-      border-radius: 13px;
-      padding: 7px 4px;
-      text-align: center;
-      box-shadow: 0 3px 0 #0b0d1a;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      align-items: center;
-      gap: 3px;
-    }
-    .item-card.selected { border-color: #ffe600; background: linear-gradient(180deg, #43359c, #271e63); }
-    .item-card.premium { border-color: #c56cf0; }
-    .item-icon { font-size: 24px; }
-    .item-name { font-size: 10px; font-weight: 800; line-height: 1.1; }
-    .item-tag { font-size: 9px; font-weight: 900; padding: 2px 5px; border-radius: 6px; background: #0d0a24; color: #ffe600; }
-
-    .battle-arena { flex: 1; display: flex; flex-direction: column; justify-content: space-between; touch-action: none; }
-    .stake-banner {
-      background: rgba(13, 10, 36, 0.9);
-      border: 2px solid #c56cf0;
-      border-radius: 11px;
-      padding: 5px 8px;
-      display: flex;
-      justify-content: space-between;
-      font-size: 10px;
-      margin-top: 5px;
-    }
-    .fighters-row { display: flex; justify-content: space-around; align-items: center; }
-    .fighter-col { display: flex; flex-direction: column; align-items: center; width: 46%; }
-    .hearts { font-size: 14px; letter-spacing: 1px; }
-    canvas.mini-canvas { width: 135px; height: 135px; display: block; }
-
-    .swipe-zone {
-      background: linear-gradient(180deg, #1e1847, #0f0c29);
-      border: 4px solid #ffe600;
-      border-radius: 20px;
-      padding: 10px;
-      text-align: center;
-      box-shadow: 0 5px 0 #0b0d1a;
-    }
-    .arrow-display { font-size: 56px; line-height: 1; margin: 4px 0; }
-    .timer-bar { width: 100%; height: 11px; background: #0d0a24; border-radius: 7px; overflow: hidden; border: 2px solid #000; }
-    .timer-fill { height: 100%; background: linear-gradient(90deg, #ff9f1a, #ff3b5c); width: 100%; }
-
-    .modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(5, 3, 18, 0.88);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 12px;
-      z-index: 50;
-    }
-    .modal-overlay.active { display: flex; }
-    .modal-box {
-      background: linear-gradient(180deg, #28215c, #1a1540);
-      border: 4px solid #0b0d1a;
-      border-radius: 20px;
-      padding: 14px;
-      width: 100%;
-      max-width: 360px;
-      text-align: center;
-      box-shadow: 0 8px 0 #0b0d1a;
-    }
-  </style>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>
+<title>MonsterSwipe</title>
+<script src="https://telegram.org"></script>
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent;font-family:'Segoe UI',Roboto,Arial,sans-serif}
+html,body{margin:0;padding:0;background:radial-gradient(circle at 50% 25%,#4b2b9e 0%,#1d1547 55%,#0d0a24 100%);color:#fff;width:100%;height:100%;overflow:hidden}
+.bs-btn{background:linear-gradient(180deg,#ffe600,#ffaa00);color:#1a1100;border:3px solid #0b0d1a;border-radius:14px;padding:10px 12px;font-weight:900;font-size:13px;text-transform:uppercase;box-shadow:0 4px 0 #0b0d1a,inset 0 2px 0 rgba(255,255,255,.6);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.bs-btn:active{transform:translateY(3px);box-shadow:0 1px 0 #0b0d1a}
+.bs-btn.blue{background:linear-gradient(180deg,#33ccff,#0077ff);color:#fff;text-shadow:0 2px 0 #000}
+.bs-btn.green{background:linear-gradient(180deg,#4cd964,#1eab38);color:#fff;text-shadow:0 2px 0 #000}
+.bs-btn.red{background:linear-gradient(180deg,#ff5e7e,#d91e42);color:#fff;text-shadow:0 2px 0 #000}
+.bs-btn.orange{background:linear-gradient(180deg,#ff9f1a,#e65c00);color:#fff;text-shadow:0 2px 0 #000}
+.bs-btn.purple{background:linear-gradient(180deg,#c56cf0,#7d2ae8);color:#fff;text-shadow:0 2px 0 #000}
+.bs-btn:disabled{opacity:.45;pointer-events:none}
+.top-bar{position:fixed;top:0;left:0;right:0;height:46px;display:flex;justify-content:space-between;align-items:center;padding:0 10px;background:rgba(13,10,36,.92);border-bottom:3px solid #0b0d1a;z-index:20}
+.badge{background:linear-gradient(180deg,#2d2566,#1b1642);border:2px solid #0b0d1a;border-radius:12px;padding:4px 8px;font-size:11px;font-weight:900;display:flex;align-items:center;gap:4px;box-shadow:0 3px 0 #0b0d1a}
+.screen{position:fixed;top:46px;bottom:66px;left:0;right:0;display:none;flex-direction:column;padding:10px;overflow-y:auto}
+.screen.active{display:flex}
+.screen.full-height{bottom:0}
+.stage{flex:1;display:flex;align-items:center;justify-content:center;min-height:145px;background:radial-gradient(circle,rgba(255,215,0,.22) 0%,transparent 70%)}
+canvas.monster-canvas{width:205px;height:205px;display:block}
+.card{background:linear-gradient(180deg,#28215c,#1a1540);border:3px solid #0b0d1a;border-radius:16px;padding:12px;box-shadow:0 4px 0 #0b0d1a;margin-bottom:8px;flex-shrink:0}
+.xp-bar-wrap{width:100%;height:13px;background:#0d0a24;border:2px solid #0b0d1a;border-radius:8px;overflow:hidden;margin:5px 0}
+.xp-bar-fill{height:100%;background:linear-gradient(90deg,#00e5ff,#4cd964);width:20%}
+.name-input{width:100%;background:#0d0a24;border:3px solid #33ccff;border-radius:14px;padding:11px;color:#fff;font-size:16px;font-weight:900;text-align:center;outline:none;margin:8px 0}
+.nav-bar{position:fixed;bottom:0;left:0;right:0;height:66px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px 8px;background:#0d0a24;border-top:3px solid #2d2566;z-index:20}
+.nav-btn{padding:4px 2px;font-size:11px;flex-direction:column;gap:2px}
+.tabs{display:flex;gap:5px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;flex-shrink:0}
+.tab-btn{padding:7px 10px;font-size:11px;white-space:nowrap}
+.grid-items{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;overflow-y:auto;padding-bottom:10px}
+.item-card{background:linear-gradient(180deg,#251e57,#171238);border:3px solid #0b0d1a;border-radius:13px;padding:7px 4px;text-align:center;box-shadow:0 3px 0 #0b0d1a;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;align-items:center;gap:3px}
+.item-card.selected{border-color:#ffe600;background:linear-gradient(180deg,#43359c,#271e63)}
+.item-card.premium{border-color:#c56cf0}
+.item-icon{font-size:24px}
+.item-name{font-size:10px;font-weight:800;line-height:1.1}
+.item-tag{font-size:9px;font-weight:900;padding:2px 5px;border-radius:6px;background:#0d0a24;color:#ffe600}
+.battle-arena{flex:1;display:flex;flex-direction:column;justify-content:space-between;touch-action:none}
+.stake-banner{background:rgba(13,10,36,.9);border:2px solid #c56cf0;border-radius:11px;padding:5px 8px;display:flex;justify-content:space-between;font-size:10px;margin-top:5px}
+.fighters-row{display:flex;justify-content:space-around;align-items:center}
+.fighter-col{display:flex;flex-direction:column;align-items:center;width:46%}
+.hearts{font-size:14px;letter-spacing:1px}
+canvas.mini-canvas{width:135px;height:135px;display:block}
+.swipe-zone{background:linear-gradient(180deg,#1e1847,#0f0c29);border:4px solid #ffe600;border-radius:20px;padding:10px;text-align:center;box-shadow:0 5px 0 #0b0d1a}
+.arrow-display{font-size:56px;line-height:1;margin:4px 0}
+.timer-bar{width:100%;height:11px;background:#0d0a24;border-radius:7px;overflow:hidden;border:2px solid #000}
+.timer-fill{height:100%;background:linear-gradient(90deg,#ff9f1a,#ff3b5c);width:100%}
+.modal-overlay{position:fixed;inset:0;background:rgba(5,3,18,.88);display:none;align-items:center;justify-content:center;padding:12px;z-index:50}
+.modal-overlay.active{display:flex}
+.modal-box{background:linear-gradient(180deg,#28215c,#1a1540);border:4px solid #0b0d1a;border-radius:20px;padding:14px;width:100%;max-width:360px;text-align:center;box-shadow:0 8px 0 #0b0d1a}
+</style>
 </head>
 <body>
+<div class="top-bar">
+  <div class="badge">🐾 <span id="playerName">Монстр</span></div>
+  <div class="badge" style="color:#33ccff">⚡ УР. <span id="lvlText">1</span>/5000</div>
+  <div class="badge" style="color:#ffe600">🎒 Вещей: <span id="gearCount">5</span></div>
+</div>
 
-  <div class="top-bar">
-    <div class="badge">🐾 <span id="playerName">Монстр</span></div>
-    <div class="badge" style="color:#33ccff;">⚡ УР. <span id="lvlText">1</span>/5000</div>
-    <div class="badge" style="color:#ffe600;">🎒 Вещей: <span id="gearCount">5</span></div>
-  </div>
-
-  <!-- ШАГ 1 ПРИ СТАРТЕ: ВВОД ИМЕНИ БОЙЦА -->
-  <div id="screen-name" class="screen full-height active" style="justify-content:center;">
-    <div class="card" style="text-align:center;">
-      <div style="font-size:38px; margin-bottom:4px;">👾</div>
-      <h2 style="margin:0 0 6px; color:#ffe600; font-size:20px; text-shadow:0 2px 0 #000;">ДОБРО ПОЖАЛОВАТЬ В MONSTERSWIPE!</h2>
-      <p style="font-size:12px; color:#ccc; margin:0 0 8px;">Шаг 1 из 2: Придумай имя своему будущему чемпиону</p>
-      <input type="text" id="heroNameInput" class="name-input" maxlength="14" placeholder="Введи имя монстра..." />
-      <button class="bs-btn blue" style="width:100%; padding:14px; font-size:15px;" onclick="goToMonsterBuilder()">
-        ДАЛЕЕ: СОБРАТЬ МОНСТРА ➡️
-      </button>
-    </div>
-  </div>
-
-  <!-- ШАГ 2 ПРИ СТАРТЕ: СБОРКА МОНСТРА -->
-  <div id="screen-creator" class="screen full-height">
-    <div style="text-align:center; font-weight:900; font-size:14px; color:#ffe600; text-shadow:0 2px 0 #000;">
-      🧬 ШАГ 2: СОБЕРИ СВОЕГО МОНСТРА!
-    </div>
-    <div class="stage" style="min-height:175px; max-height:200px;">
-      <canvas id="creatorCanvas" class="monster-canvas" style="width:185px; height:185px;" width="260" height="260"></canvas>
-    </div>
-    <div class="tabs" id="creatorTabs"></div>
-    <div class="grid-items" id="creatorGrid" style="flex:1;"></div>
-    <button class="bs-btn green" style="width:100%; padding:13px; font-size:15px; flex-shrink:0;" onclick="finishCharacterCreation()">
-      🚀 ГОТОВО! В АРЕНУ
+<!-- ШАГ 1: ЛОГОТИП ИЗ БУКВ-МОНСТРОВ И ИМЯ БОЙЦА -->
+<div id="screen-name" class="screen full-height active" style="justify-content:center;align-items:center">
+  <div class="card" style="text-align:center;width:100%;max-width:440px">
+    <canvas id="logoCanvas" width="520" height="115" style="width:100%;max-width:360px;height:auto;display:block;margin:0 auto 4px"></canvas>
+    <p style="font-size:12px;color:#ccc;margin:0 0 6px;font-weight:700">Шаг 1 из 2: Придумай имя своему чемпиону</p>
+    <input type="text" id="heroNameInput" class="name-input" maxlength="14" placeholder="Введи имя монстра..."/>
+    <button id="btnNextBuilder" class="bs-btn blue" style="width:100%;padding:14px;font-size:15px" onclick="goToMonsterBuilder()">
+      ДАЛЕЕ: СОБРАТЬ МОНСТРА ➡️
     </button>
   </div>
+</div>
 
-  <!-- ГЛАВНОЕ ЛОББИ -->
-  <div id="screen-lobby" class="screen">
-    <div class="stage">
-      <canvas id="lobbyCanvas" class="monster-canvas" width="260" height="260"></canvas>
+<!-- ШАГ 2: СБОРКА МОНСТРА -->
+<div id="screen-creator" class="screen full-height">
+  <div style="text-align:center;font-weight:900;font-size:14px;color:#ffe600;text-shadow:0 2px 0 #000">🧬 ШАГ 2: СОБЕРИ СВОЕГО МОНСТРА!</div>
+  <div class="stage" style="min-height:170px;max-height:195px"><canvas id="creatorCanvas" class="monster-canvas" style="width:180px;height:180px" width="260" height="260"></canvas></div>
+  <div class="tabs" id="creatorTabs"></div>
+  <div class="grid-items" id="creatorGrid" style="flex:1"></div>
+  <button class="bs-btn green" style="width:100%;padding:13px;font-size:15px;flex-shrink:0" onclick="finishCharacterCreation()">🚀 ГОТОВО! В АРЕНУ</button>
+</div>
+
+<div id="screen-lobby" class="screen">
+  <div class="stage"><canvas id="lobbyCanvas" class="monster-canvas" width="260" height="260"></canvas></div>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800"><span>Прокачка (внешность неизменна)</span><span id="xpText">0 / 100 XP</span></div>
+    <div class="xp-bar-wrap"><div id="xpFill" class="xp-bar-fill"></div></div>
+    <div style="display:flex;gap:6px;margin-top:6px">
+      <button class="bs-btn blue" style="flex:1" onclick="trainMonster()">💪 Тренировка (+50 XP)</button>
+      <button class="bs-btn orange" onclick="boost100Lvl()">🚀 +100 Ур.</button>
     </div>
-    <div class="card">
-      <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:800;">
-        <span>Прокачка (внешность неизменна)</span>
-        <span id="xpText">0 / 100 XP</span>
+  </div>
+  <button class="bs-btn green" style="width:100%;padding:13px;font-size:14px;flex-shrink:0" onclick="openStakeModal()">⚔️ ВЫЗВАТЬ НА ДУЭЛЬ (ВЫБРАТЬ СТАВКУ)</button>
+</div>
+
+<div id="screen-editor" class="screen">
+  <div class="stage" style="min-height:145px;max-height:170px"><canvas id="editorCanvas" class="monster-canvas" style="width:155px;height:155px" width="260" height="260"></canvas></div>
+  <div class="tabs" id="editorTabs"></div>
+  <div class="grid-items" id="editorGrid"></div>
+</div>
+
+<div id="screen-wardrobe" class="screen">
+  <div class="stage" style="min-height:145px;max-height:170px"><canvas id="wardrobeCanvas" class="monster-canvas" style="width:155px;height:155px" width="260" height="260"></canvas></div>
+  <div class="tabs" id="wardrobeTabs"></div>
+  <div class="grid-items" id="wardrobeGrid"></div>
+</div>
+
+<div id="screen-battle" class="screen full-height">
+  <div class="battle-arena" id="swipeArea">
+    <div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="badge" style="color:#ff9f1a">🔥 x<span id="speedMult">1.0</span></div>
+        <div class="badge">⏱️ <span id="battleSec">0</span> сек</div>
+        <button class="bs-btn red" style="padding:4px 9px;font-size:10px" onclick="abortBattle()">Сдаться</button>
       </div>
-      <div class="xp-bar-wrap"><div id="xpFill" class="xp-bar-fill"></div></div>
-      <div style="display:flex; gap:6px; margin-top:6px;">
-        <button class="bs-btn blue" style="flex:1;" onclick="trainMonster()">💪 Тренировка (+50 XP)</button>
-        <button class="bs-btn orange" onclick="boost100Lvl()">🚀 +100 Ур.</button>
-      </div>
+      <div class="stake-banner" id="activeStakeBanner"><span>Ты: <b id="myStakeLabel">—</b></span><span>Враг: <b id="enemyStakeLabel">—</b></span></div>
     </div>
+    <div class="fighters-row">
+      <div class="fighter-col"><div class="hearts" id="myHearts">❤️❤️❤️</div><canvas id="battleMyCanvas" class="mini-canvas" width="260" height="260"></canvas><div class="badge" style="font-size:10px">ВЫ (Ур.<span id="bMyLvl">1</span>)</div></div>
+      <div style="font-size:20px;font-weight:900;color:#ffe600">VS</div>
+      <div class="fighter-col"><div class="hearts" id="enemyHearts">❤️❤️❤️</div><canvas id="battleEnemyCanvas" class="mini-canvas" width="260" height="260"></canvas><div class="badge" style="font-size:10px" id="enemyName">Враг</div></div>
