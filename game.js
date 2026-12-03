@@ -1,4 +1,4 @@
-// MonsterSwipe 3D — рабочая версия (бой с ботом)
+// MonsterSwipe 3D — исправленная версия (бой с ботом)
 (function () {
   "use strict";
 
@@ -100,6 +100,7 @@
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
 
+  // Упрощенный шейдер (без процедурных текстур, чтобы не было багов компиляции)
   const VS = `
     attribute vec3 aPos;
     attribute vec3 aNorm;
@@ -108,10 +109,8 @@
     uniform mat4 uModel;
     uniform float uOutline;
     varying vec3 vNorm;
-    varying vec3 vLocalPos;
     void main() {
       vec3 pos = aPos + aNorm * uOutline;
-      vLocalPos = aPos;
       vNorm = mat3(uModel) * aNorm;
       gl_Position = uProj * uView * uModel * vec4(pos, 1.0);
     }
@@ -120,42 +119,30 @@
   const FS = `
     precision mediump float;
     varying vec3 vNorm;
-    varying vec3 vLocalPos;
     uniform vec3 uColor;
     uniform int uIsOutline;
-    uniform int uSkinType;
     void main() {
       if (uIsOutline == 1) {
-        gl_FragColor = vec4(0.04, 0.05, 0.10, 1.0);
+        gl_FragColor = vec4(0.04, 0.05, 0.10, 1.0); // Черная обводка
         return;
       }
+      
+      // Базовое освещение (Toon)
       vec3 n = normalize(vNorm);
       vec3 lightDir = normalize(vec3(0.45, 0.85, 0.75));
       float ndotl = dot(n, lightDir);
+      
       float shade = 1.0;
-      if (ndotl < -0.15) shade = 0.62;
-      else if (ndotl < 0.35) shade = 0.84;
-      else shade = 1.08;
+      if (ndotl < -0.15) shade = 0.65;
+      else if (ndotl < 0.35) shade = 0.85;
+      else shade = 1.05;
 
-      vec3 base = uColor;
-      if (uSkinType == 1) {
-        float fur = sin(vLocalPos.x * 42.0 + sin(vLocalPos.y * 30.0)) * cos(vLocalPos.y * 45.0);
-        base *= (0.92 + 0.12 * fur);
-      } else if (uSkinType == 2) {
-        float s1 = sin((vLocalPos.x + vLocalPos.y) * 28.0);
-        float s2 = sin((vLocalPos.x - vLocalPos.y) * 28.0);
-        float cell = smoothstep(0.0, 0.35, abs(s1 * s2));
-        base *= (0.78 + 0.28 * cell);
-      } else if (uSkinType == 3) {
-        float f = sin(vLocalPos.y * 26.0 + cos(vLocalPos.x * 18.0) * 1.5);
-        base *= (0.86 + 0.18 * step(0.0, f));
-      }
-
-      vec3 viewDir = normalize(vec3(0.0, 0.2, 1.0));
+      // Рим-лайт (подсветка краев)
+      vec3 viewDir = normalize(vec3(0.0, 0.0, 1.0));
       float rim = 1.0 - max(dot(n, viewDir), 0.0);
-      float rimBoost = smoothstep(0.62, 0.95, rim) * 0.22;
+      float rimBoost = smoothstep(0.6, 0.95, rim) * 0.2;
 
-      vec3 col = base * shade + vec3(rimBoost);
+      vec3 col = uColor * shade + vec3(rimBoost);
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }
   `;
@@ -165,7 +152,7 @@
     gl.shaderSource(s, src);
     gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      console.error(gl.getShaderInfoLog(s));
+      console.error("Shader error:", gl.getShaderInfoLog(s));
     }
     return s;
   }
@@ -173,6 +160,10 @@
   gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS));
   gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS));
   gl.linkProgram(prog);
+  
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    console.error("Program link error:", gl.getProgramInfoLog(prog));
+  }
   gl.useProgram(prog);
 
   const loc = {
@@ -183,8 +174,7 @@
     uModel: gl.getUniformLocation(prog, "uModel"),
     uColor: gl.getUniformLocation(prog, "uColor"),
     uOutline: gl.getUniformLocation(prog, "uOutline"),
-    uIsOutline: gl.getUniformLocation(prog, "uIsOutline"),
-    uSkinType: gl.getUniformLocation(prog, "uSkinType")
+    uIsOutline: gl.getUniformLocation(prog, "uIsOutline")
   };
 
   const M4 = {
@@ -267,8 +257,9 @@
   const sphereMesh = createSphere(20, 26);
   const coneMesh = createCone(18);
 
-  function drawPart(mesh, modelMat, colorHex, skinType = 0, outlineSize = 0.045) {
+  function drawPart(mesh, modelMat, colorHex, outlineSize = 0.045) {
     const rgb = Array.isArray(colorHex) ? colorHex : hexToRgb(colorHex);
+    
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vb);
     gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
     gl.enableVertexAttribArray(loc.aPos);
@@ -276,10 +267,13 @@
     gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
     gl.enableVertexAttribArray(loc.aNorm);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ib);
-    gl.uniformMatrix4fv(loc.uModel, false, modelMat);
-    gl.uniform3fv(loc.uColor, rgb);
-    gl.uniform1i(loc.uSkinType, skinType);
 
+    gl.uniformMatrix4fv(loc.uModel, false, modelMat);
+    
+    // ВАЖНО: Передаем цвет только для основного прохода
+    if (loc.uColor) gl.uniform3fv(loc.uColor, rgb);
+
+    // 1. Рисуем обводку (черным)
     if (outlineSize > 0) {
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.FRONT);
@@ -288,12 +282,14 @@
       gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
     }
 
+    // 2. Рисуем цветной меш
     gl.cullFace(gl.BACK);
     gl.uniform1f(loc.uOutline, 0.0);
-    gl.uniform1i(loc.uIsOutline, 0);
+    gl.uniform1i(loc.uIsOutline, 0); // Выключаем обводку
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
   }
-    // --- АНИМАЦИИ ---
+
+  // --- АНИМАЦИИ ---
   let rotY = 0.25;
   let rotX = 0.08;
   let gesture67Timer = 0;
@@ -309,15 +305,7 @@
     idleActionTimer = 2.2 + Math.random() * 2.0;
   }
 
-  function skinCode(s) {
-    if (s === "fur") return 1;
-    if (s === "scales") return 2;
-    if (s === "feathers") return 3;
-    return 0;
-  }
-
   function renderMonster(baseMat, cfg, time) {
-    const sType = skinCode(cfg.skin);
     const bodyCol = cfg.bodyColor;
 
     let bx = 1.0, by = 1.0, bz = 0.92;
@@ -336,7 +324,7 @@
     root = M4.rotY(root, headYaw);
 
     // Туловище
-    drawPart(sphereMesh, M4.scale(root, bx, by, bz), bodyCol, sType, 0.045);
+    drawPart(sphereMesh, M4.scale(root, bx, by, bz), bodyCol, 0.045);
 
     // Ноги
     const legY = -by * 0.86;
@@ -344,37 +332,37 @@
       [-0.44, 0.44].forEach((lx, i) => {
         const step = Math.sin(time * 4 + i * Math.PI) * 0.06;
         let lm = M4.trans(root, lx * bx, legY + step, 0.12);
-        drawPart(sphereMesh, M4.scale(lm, 0.28, 0.32, 0.36), bodyCol, sType, 0.04);
+        drawPart(sphereMesh, M4.scale(lm, 0.28, 0.32, 0.36), bodyCol, 0.04);
       });
     } else if (cfg.legs === "hooves") {
       [-0.44, 0.44].forEach((lx, i) => {
         const step = Math.sin(time * 4 + i * Math.PI) * 0.06;
         let leg = M4.trans(root, lx * bx, legY + 0.06 + step, 0.06);
-        drawPart(sphereMesh, M4.scale(leg, 0.2, 0.28, 0.2), bodyCol, sType, 0.035);
+        drawPart(sphereMesh, M4.scale(leg, 0.2, 0.28, 0.2), bodyCol, 0.035);
         let hoof = M4.trans(root, lx * bx, legY - 0.15 + step, 0.1);
-        drawPart(sphereMesh, M4.scale(hoof, 0.23, 0.14, 0.28), "#2b211e", 0, 0.035);
+        drawPart(sphereMesh, M4.scale(hoof, 0.23, 0.14, 0.28), "#2b211e", 0.035);
       });
     } else if (cfg.legs === "chicken") {
       [-0.42, 0.42].forEach((lx, i) => {
         const step = Math.sin(time * 5 + i * Math.PI) * 0.06;
         let shin = M4.trans(root, lx * bx, legY + 0.02 + step, 0.05);
-        drawPart(sphereMesh, M4.scale(shin, 0.08, 0.34, 0.08), "#f59e0b", 0, 0.03);
+        drawPart(sphereMesh, M4.scale(shin, 0.08, 0.34, 0.08), "#f59e0b", 0.03);
         [-0.12, 0, 0.12].forEach(ang => {
           let toe = M4.trans(root, lx * bx, legY - 0.22 + step, 0.16);
           toe = M4.rotY(toe, ang * 2.2);
-          drawPart(sphereMesh, M4.scale(toe, 0.06, 0.05, 0.22), "#f59e0b", 0, 0.025);
+          drawPart(sphereMesh, M4.scale(toe, 0.06, 0.05, 0.22), "#f59e0b", 0.025);
         });
       });
     } else if (cfg.legs === "centaur") {
       let cBody = M4.trans(root, 0, -0.35, -0.65);
-      drawPart(sphereMesh, M4.scale(cBody, 0.72, 0.56, 0.95), bodyCol, sType, 0.04);
+      drawPart(sphereMesh, M4.scale(cBody, 0.72, 0.56, 0.95), bodyCol, 0.04);
       const coords = [[-0.42, 0.22], [0.42, 0.22], [-0.42, -1.25], [0.42, -1.25]];
       coords.forEach(([lx, lz], i) => {
         const step = Math.sin(time * 5 + i * 1.4) * 0.06;
         let l = M4.trans(root, lx, -0.88 + step, lz);
-        drawPart(sphereMesh, M4.scale(l, 0.14, 0.42, 0.14), bodyCol, sType, 0.03);
+        drawPart(sphereMesh, M4.scale(l, 0.14, 0.42, 0.14), bodyCol, 0.03);
         let h = M4.trans(root, lx, -1.16 + step, lz + 0.04);
-        drawPart(sphereMesh, M4.scale(h, 0.16, 0.12, 0.2), "#1e1b18", 0, 0.03);
+        drawPart(sphereMesh, M4.scale(h, 0.16, 0.12, 0.2), "#1e1b18", 0.03);
       });
     }
 
@@ -397,13 +385,13 @@
       arm = M4.trans(arm, side * 0.32, -0.1, 0);
 
       if (cfg.arms === "hands") {
-        drawPart(sphereMesh, M4.scale(arm, 0.36, 0.22, 0.24), bodyCol, sType, 0.04);
+        drawPart(sphereMesh, M4.scale(arm, 0.36, 0.22, 0.24), bodyCol, 0.04);
       } else {
-        drawPart(sphereMesh, M4.scale(arm, 0.42, 0.26, 0.3), bodyCol, sType, 0.04);
+        drawPart(sphereMesh, M4.scale(arm, 0.42, 0.26, 0.3), bodyCol, 0.04);
         [-0.09, 0, 0.09].forEach(cz => {
           let claw = M4.trans(arm, side * 0.38, -0.04, cz);
           claw = M4.rotZ(claw, -side * 1.4);
-          drawPart(coneMesh, M4.scale(claw, 0.05, 0.14, 0.05), "#ffffff", 0, 0.02);
+          drawPart(coneMesh, M4.scale(claw, 0.05, 0.14, 0.05), "#ffffff", 0.02);
         });
       }
     });
@@ -418,9 +406,9 @@
     const eyes = eyeLayouts[cfg.eyeCount] || eyeLayouts[2];
     eyes.forEach(([ex, ey, ez, er]) => {
       let em = M4.trans(root, ex * bx * 0.88, ey * by, ez * bz);
-      drawPart(sphereMesh, M4.scale(em, er, er * 1.08, er * 0.65), cfg.eyeColor, 0, 0.03);
+      drawPart(sphereMesh, M4.scale(em, er, er * 1.08, er * 0.65), cfg.eyeColor, 0.03);
       let pm = M4.trans(root, ex * bx * 0.88, ey * by, (ez + er * 0.42) * bz);
-      drawPart(sphereMesh, M4.scale(pm, er * 0.46, er * 0.52, er * 0.35), "#0b0e1a", 0, 0);
+      drawPart(sphereMesh, M4.scale(pm, er * 0.46, er * 0.52, er * 0.35), "#0b0e1a", 0);
     });
 
     // Рога
@@ -428,46 +416,46 @@
       [-0.45, 0.45].forEach(hx => {
         let hm = M4.trans(root, hx * bx, by * 0.86, 0.05);
         hm = M4.rotZ(hm, -hx * 0.55);
-        drawPart(coneMesh, M4.scale(hm, 0.16, 0.38, 0.16), "#fde047", 0, 0.035);
+        drawPart(coneMesh, M4.scale(hm, 0.16, 0.38, 0.16), "#fde047", 0.035);
       });
     } else if (cfg.horns === "bull") {
       [-0.65, 0.65].forEach(hx => {
         let hm = M4.trans(root, hx * bx, by * 0.72, 0.1);
         hm = M4.rotZ(hm, -hx * 1.15);
-        drawPart(coneMesh, M4.scale(hm, 0.2, 0.46, 0.2), "#f8fafc", 0, 0.035);
+        drawPart(coneMesh, M4.scale(hm, 0.2, 0.46, 0.2), "#f8fafc", 0.035);
       });
     } else if (cfg.horns === "crown") {
       [-0.36, 0, 0.36].forEach((hx, idx) => {
         let hm = M4.trans(root, hx * bx, by * 0.95 + (idx === 1 ? 0.08 : 0), 0.12);
         hm = M4.rotZ(hm, -hx * 0.35);
-        drawPart(coneMesh, M4.scale(hm, 0.13, idx === 1 ? 0.36 : 0.28, 0.13), "#fbbf24", 0, 0.035);
+        drawPart(coneMesh, M4.scale(hm, 0.13, idx === 1 ? 0.36 : 0.28, 0.13), "#fbbf24", 0.035);
       });
     }
 
     // Рот
     const mouthZ = bz * 0.94;
     if (cfg.mouth === 0) {
-      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.18 * by, mouthZ), 0.34, 0.1, 0.12), "#2a0814", 0, 0.025);
+      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.18 * by, mouthZ), 0.34, 0.1, 0.12), "#2a0814", 0.025);
       [-0.18, 0.18].forEach(fx => {
         let f = M4.trans(root, fx, -0.23 * by, mouthZ + 0.04);
         f = M4.rotX(f, Math.PI);
-        drawPart(coneMesh, M4.scale(f, 0.06, 0.11, 0.06), "#ffffff", 0, 0.02);
+        drawPart(coneMesh, M4.scale(f, 0.06, 0.11, 0.06), "#ffffff", 0.02);
       });
     } else if (cfg.mouth === 1) {
       let m = M4.trans(root, 0.06, -0.18 * by, mouthZ);
       m = M4.rotZ(m, 0.22);
-      drawPart(sphereMesh, M4.scale(m, 0.38, 0.08, 0.1), "#1e1b4b", 0, 0.025);
+      drawPart(sphereMesh, M4.scale(m, 0.38, 0.08, 0.1), "#1e1b4b", 0.025);
     } else if (cfg.mouth === 2) {
-      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.2 * by, mouthZ), 0.18, 0.22, 0.14), "#2a0814", 0, 0.03);
+      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.2 * by, mouthZ), 0.18, 0.22, 0.14), "#2a0814", 0.03);
     } else {
-      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.2 * by, mouthZ), 0.42, 0.16, 0.12), "#ffffff", 0, 0.03);
+      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.2 * by, mouthZ), 0.42, 0.16, 0.12), "#ffffff", 0.03);
     }
 
     // Борода
     if (Number(cfg.beard) === 1) {
       [[0, -0.34, 0.92, 0.48, 0.24, 0.24], [0, -0.54, 0.88, 0.36, 0.24, 0.22], [0, -0.72, 0.82, 0.22, 0.22, 0.18]]
         .forEach(([x, y, z, sx, sy, sz]) => {
-          drawPart(sphereMesh, M4.scale(M4.trans(root, x, y * by, z * bz), sx, sy, sz), "#f1f5f9", 1, 0.035);
+          drawPart(sphereMesh, M4.scale(M4.trans(root, x, y * by, z * bz), sx, sy, sz), "#f1f5f9", 0.035);
         });
     }
   }
@@ -581,307 +569,4 @@
     if (!battle.active) return;
     if (dir === battle.currentDir.code) {
       battle.hits++;
-      hitFlashTimer = 0.25;
-      updateBattleHUD();
-      if (battle.hits >= battle.targetHits) finishBattle(true);
-      else nextBattleArrow();
-    } else {
-      registerBattleMistake();
-    }
-  }
-
-  function registerBattleMistake() {
-    battle.mistakes++;
-    updateBattleHUD();
-    if (battle.mistakes >= 3) finishBattle(false);
-    else nextBattleArrow();
-  }
-
-  function finishBattle(win) {
-    battle.active = false;
-    const titleEl = document.getElementById("result-title");
-    const descEl = document.getElementById("result-desc");
-    if (win) {
-      state.xp += 10; state.stars += 15;
-      while (state.level < 5000 && state.xp >= xpNeededForLevel(state.level)) {
-        state.xp -= xpNeededForLevel(state.level);
-        state.level++;
-      }
-      const reward = ALL_ITEMS[Math.floor(Math.random() * ALL_ITEMS.length)];
-      if (!state.inventory.includes(reward.id)) state.inventory.push(reward.id);
-      titleEl.textContent = "ПОБЕДА В ДУЭЛИ!";
-      descEl.textContent = `+10 опыта, +15 ⭐ и трофей: «${reward.name}»!`;
-    } else {
-      if (battle.stakedItemId) {
-        const idx = state.inventory.indexOf(battle.stakedItemId);
-        if (idx !== -1) state.inventory.splice(idx, 1);
-      }
-      titleEl.textContent = "ПОРАЖЕНИЕ (3 ОШИБКИ)";
-      descEl.textContent = battle.stakedItemId ? "Соперник забрал твою ставку!" : "Ты проиграл тренировочный бой.";
-    }
-    saveState();
-    openModal("modal-result");
-  }
-
-  // --- ЛОББИ UI ---
-  function updateLobbyUI() {
-    document.getElementById("lobby-name").textContent = state.name || "МОНСТР";
-    document.getElementById("lobby-level").textContent = state.level;
-    document.getElementById("lobby-stars").textContent = state.stars;
-    document.getElementById("inv-count").textContent = state.inventory.length;
-    const need = xpNeededForLevel(state.level);
-    document.getElementById("lobby-xp-text").textContent = `${state.xp} / ${need} XP`;
-    document.getElementById("lobby-xp-fill").style.width = `${Math.min(100, (state.xp / need) * 100)}%`;
-  }
-
-  // --- РЕДАКТОР ---
-  const EDITOR_OPTS = {
-    body: [["round","Круглый"],["pear","Груша"],["titan","Титан"]],
-    skin: [["human","Кожа"],["fur","Шерсть"],["scales","Чешуя"],["feathers","Перья"]],
-    horns: [["none","Нет"],["imp","Бесы"],["bull","Бык"],["crown","Корона"]],
-    legs: [["normal","Обычные"],["hooves","Копыта"],["chicken","Куриные"],["centaur","Кентавр"]],
-    arms: [["hands","Руки"],["paws","Лапы"]],
-    mouth: [[0,"Клыки"],[1,"Ухмылка"],[2,"Шок"],[3,"Оскал"]],
-    beard: [[0,"Нет"],[1,"Есть"]],
-    eyeCount: [[1,"1"],[2,"2"],[3,"3"],[4,"4"]]
-  };
-  const BODY_COLORS = ["#ff5964","#38bdf8","#4ade80","#c084fc","#fbbf24","#f43f5e","#fb923c","#a3e635"];
-  const EYE_COLORS = ["#fde047","#38bdf8","#f43f5e","#a3e635","#ffffff","#c084fc"];
-
-  function buildEditor() {
-    Object.keys(EDITOR_OPTS).forEach(opt => {
-      const box = document.getElementById("opt-" + (opt === "eyeCount" ? "eye-count" : opt));
-      if (!box) return;
-      box.innerHTML = "";
-      EDITOR_OPTS[opt].forEach(([val, label]) => {
-        const b = document.createElement("button");
-        b.className = "opt-btn";
-        b.setAttribute("data-opt", opt);
-        b.setAttribute("data-val", String(val));
-        b.textContent = label;
-        b.addEventListener("click", () => {
-          let v = val;
-          if (["eyeCount","mouth","beard"].includes(opt)) v = Number(val);
-          state.monster[opt] = v;
-          saveState();
-          syncEditorButtons();
-        });
-        box.appendChild(b);
-      });
-    });
-
-    ["bodyColor","eyeColor"].forEach(opt => {
-      const box = document.getElementById("opt-" + (opt === "bodyColor" ? "body-color" : "eye-color"));
-      if (!box) return;
-      box.innerHTML = "";
-      const colors = opt === "bodyColor" ? BODY_COLORS : EYE_COLORS;
-      colors.forEach(c => {
-        const d = document.createElement("div");
-        d.className = "color-dot";
-        d.style.background = c;
-        d.setAttribute("data-opt", opt);
-        d.setAttribute("data-val", c);
-        d.addEventListener("click", () => {
-          state.monster[opt] = c;
-          saveState();
-          syncEditorButtons();
-        });
-        box.appendChild(d);
-      });
-    });
-    syncEditorButtons();
-  }
-
-  function syncEditorButtons() {
-    document.getElementById("editor-name-label").textContent = state.name || "Монстр";
-    document.querySelectorAll("#screen-editor [data-opt]").forEach(el => {
-      const opt = el.getAttribute("data-opt");
-      const cur = String(state.monster[opt]);
-      el.classList.toggle("selected", el.getAttribute("data-val") === cur);
-    });
-  }
-
-  document.getElementById("btn-editor-random").addEventListener("click", () => {
-    const pick = arr => arr[Math.floor(Math.random() * arr.length)];
-    state.monster.body = pick(["round","pear","titan"]);
-    state.monster.skin = pick(["human","fur","scales","feathers"]);
-    state.monster.bodyColor = pick(BODY_COLORS);
-    state.monster.eyeCount = 1 + Math.floor(Math.random() * 4);
-    state.monster.eyeColor = pick(EYE_COLORS);
-    state.monster.horns = pick(["none","imp","bull","crown"]);
-    state.monster.legs = pick(["normal","hooves","chicken","centaur"]);
-    state.monster.arms = pick(["hands","paws"]);
-    state.monster.mouth = Math.floor(Math.random() * 4);
-    state.monster.beard = Math.random() > 0.6 ? 1 : 0;
-    saveState();
-    syncEditorButtons();
-  });
-
-  // --- НАВИГАЦИЯ ---
-  document.getElementById("btn-start-create").addEventListener("click", () => {
-    const raw = document.getElementById("input-monster-name").value.trim();
-    state.name = raw || "Гром-Клык";
-    saveState();
-    showScreen("editor");
-  });
-
-  document.getElementById("btn-save-monster").addEventListener("click", () => {
-    state.created = true;
-    saveState();
-    rotY = 0.25; rotX = 0.08;
-    showScreen("lobby");
-  });
-
-  document.getElementById("btn-open-editor").addEventListener("click", () => showScreen("editor"));
-  document.getElementById("btn-gesture-67").addEventListener("click", triggerGesture67);
-
-  // --- СТАВКИ ---
-  let selectedStakeId = null;
-  document.getElementById("btn-open-battle-setup").addEventListener("click", () => {
-    const list = document.getElementById("stake-list");
-    list.innerHTML = "";
-    selectedStakeId = null;
-    const noneCard = document.createElement("div");
-    noneCard.className = "item-card selected";
-    noneCard.innerHTML = `<div>Без ставки</div><span class="item-tag">Бой на опыт</span>`;
-    noneCard.onclick = () => {
-      selectedStakeId = null;
-      list.querySelectorAll(".item-card").forEach(c => c.classList.remove("selected"));
-      noneCard.classList.add("selected");
-    };
-    list.appendChild(noneCard);
-    state.inventory.forEach(itemId => {
-      const item = ALL_ITEMS.find(x => x.id === itemId);
-      if (!item) return;
-      const card = document.createElement("div");
-      card.className = "item-card";
-      card.innerHTML = `<div>${item.name}</div><span class="item-tag">${item.free ? "Бесплатная" : item.cost + " ⭐"}</span>`;
-      card.onclick = () => {
-        selectedStakeId = item.id;
-        list.querySelectorAll(".item-card").forEach(c => c.classList.remove("selected"));
-        card.classList.add("selected");
-      };
-      list.appendChild(card);
-    });
-    openModal("modal-stake");
-  });
-
-  document.getElementById("btn-cancel-stake").addEventListener("click", () => closeModal("modal-stake"));
-  document.getElementById("btn-confirm-battle").addEventListener("click", () => {
-    closeModal("modal-stake");
-    startBattle(selectedStakeId);
-  });
-  document.getElementById("btn-surrender").addEventListener("click", () => { if (battle.active) finishBattle(false); });
-  document.getElementById("btn-result-ok").addEventListener("click", () => {
-    closeModal("modal-result");
-    showScreen("lobby");
-  });
-
-  // --- ИНВЕНТАРЬ ---
-  document.getElementById("btn-open-inventory").addEventListener("click", () => {
-    const list = document.getElementById("inventory-list");
-    list.innerHTML = "";
-    if (state.inventory.length === 0) {
-      list.innerHTML = `<div class="item-card">Пусто. Купи что-нибудь в магазине.</div>`;
-    } else {
-      state.inventory.forEach(id => {
-        const item = ALL_ITEMS.find(x => x.id === id);
-        if (!item) return;
-        const card = document.createElement("div");
-        card.className = "item-card";
-        card.innerHTML = `<div>${item.name}</div><span class="item-tag">${item.slot}</span>`;
-        list.appendChild(card);
-      });
-    }
-    openModal("modal-inventory");
-  });
-
-  // --- МАГАЗИН ---
-  function renderShop() {
-    const list = document.getElementById("shop-list");
-    list.innerHTML = "";
-    ALL_ITEMS.forEach(item => {
-      const owned = state.inventory.includes(item.id);
-      const card = document.createElement("div");
-      card.className = "item-card" + (owned ? " selected" : "");
-      card.innerHTML = `
-        <div><div style="font-weight:800;">${item.name}</div><div class="item-tag">${item.slot}</div></div>
-        <span class="item-tag">${owned ? "В инвентаре ✔" : "Купить: " + item.cost + " ⭐"}</span>
-      `;
-      if (!owned && state.stars >= item.cost) {
-        card.onclick = () => {
-          state.stars -= item.cost;
-          state.inventory.push(item.id);
-          saveState();
-          updateLobbyUI();
-          renderShop();
-        };
-      }
-      list.appendChild(card);
-    });
-  }
-  document.getElementById("btn-open-shop").addEventListener("click", () => { renderShop(); openModal("modal-shop"); });
-
-  // --- ГЛАВНЫЙ ЦИКЛ ---
-  let prevTime = performance.now();
-  function loop(now) {
-    const dt = Math.min(0.05, (now - prevTime) / 1000);
-    prevTime = now;
-    const t = now / 1000;
-
-    if (gesture67Timer > 0) gesture67Timer = Math.max(0, gesture67Timer - dt);
-    if (hitFlashTimer > 0) hitFlashTimer = Math.max(0, hitFlashTimer - dt);
-
-    idleActionTimer -= dt;
-    if (idleActionTimer <= 0) pickRandomIdleAction();
-
-    if (currentScreen === "battle" && battle.active) {
-      battle.elapsed += dt;
-      battle.arrowTimer -= dt;
-      const pct = Math.max(0, (battle.arrowTimer / battle.arrowMax) * 100);
-      document.getElementById("arrow-timer").style.width = pct + "%";
-      if (battle.arrowTimer <= 0) registerBattleMistake();
-    }
-
-    gl.clearColor(0.11, 0.14, 0.34, 1.0);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);
-
-    const proj = M4.persp(0.85, canvas.width / canvas.height, 0.1, 40.0);
-    gl.uniformMatrix4fv(loc.uProj, false, proj);
-
-    if (currentScreen === "battle") {
-      const view = M4.trans(M4.ident(), 0, -0.35, -5.6);
-      gl.uniformMatrix4fv(loc.uView, false, view);
-      let leftM = M4.trans(M4.ident(), -1.35, 0, 0);
-      leftM = M4.rotY(leftM, 0.25);
-      renderMonster(leftM, state.monster, t);
-      if (battle.enemyCfg) {
-        let rightM = M4.trans(M4.ident(), 1.35, 0, hitFlashTimer > 0 ? -0.25 : 0);
-        rightM = M4.rotY(rightM, -0.25);
-        renderMonster(rightM, battle.enemyCfg, t + 1.1);
-      }
-    } else {
-      const offsetY = currentScreen === "editor" ? 0.65 : 0.1;
-      const zoomZ = currentScreen === "editor" ? -4.7 : -4.2;
-      const view = M4.trans(M4.ident(), 0, offsetY, zoomZ);
-      gl.uniformMatrix4fv(loc.uView, false, view);
-      let m = M4.ident();
-      m = M4.rotX(m, rotX);
-      m = M4.rotY(m, rotY);
-      renderMonster(m, state.monster, t);
-    }
-    requestAnimationFrame(loop);
-  }
-
-  // --- СТАРТ ---
-  buildEditor();
-  if (state.created && state.name) showScreen("lobby");
-  else showScreen("welcome");
-  requestAnimationFrame(loop);
-
-  // Telegram WebApp (мягко, с фолбэком)
-  if (window.Telegram && window.Telegram.WebApp) {
-    try { window.Telegram.WebApp.ready(); window.Telegram.WebApp.expand(); } catch (e) {}
-  }
-})();
+     
