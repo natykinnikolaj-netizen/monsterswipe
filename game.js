@@ -1,5 +1,7 @@
-// MonsterSwipe 3D — Brawl Stars Toon Style + Full Monster Editor + PvP Swipes
+// MonsterSwipe 3D — рабочая версия (бой с ботом)
 (function () {
+  "use strict";
+
   const STORAGE_KEY = "monsterswipe_3d_save_v3";
 
   const ALL_ITEMS = [
@@ -19,20 +21,19 @@
     stars: 50,
     inventory: ["boots_rust", "cap_red"],
     monster: {
-      body: "round",        // round, pear, titan
-      skin: "human",        // human, fur, scales, feathers
+      body: "round",
+      skin: "human",
       bodyColor: "#ff5964",
-      eyeCount: 2,          // 1..4
+      eyeCount: 2,
       eyeColor: "#fde047",
-      horns: "imp",         // none, imp, bull, crown
-      legs: "normal",       // normal, hooves, chicken, centaur
-      arms: "hands",        // hands, paws
-      mouth: 0,             // 0..3
-      beard: 0              // 0, 1
+      horns: "imp",
+      legs: "normal",
+      arms: "hands",
+      mouth: 0,
+      beard: 0
     }
   };
 
-  let state = loadState();
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -47,6 +48,9 @@
     } catch (e) {}
     return JSON.parse(JSON.stringify(defaultState));
   }
+
+  let state = loadState();
+
   function saveState() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
   }
@@ -71,7 +75,19 @@
     if (name === "editor") syncEditorButtons();
   }
 
-  // --- ИНИЦИАЛИЗАЦИЯ WEBGL + TOON ШЕЙДЕР ---
+  function openModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.add("active");
+  }
+  function closeModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove("active");
+  }
+  document.querySelectorAll("[data-close]").forEach(btn => {
+    btn.addEventListener("click", () => closeModal(btn.getAttribute("data-close")));
+  });
+
+  // --- WEBGL ---
   const canvas = document.getElementById("gl-canvas");
   const gl = canvas.getContext("webgl", { antialias: true });
 
@@ -93,14 +109,11 @@
     uniform float uOutline;
     varying vec3 vNorm;
     varying vec3 vLocalPos;
-    varying vec3 vWorldPos;
     void main() {
       vec3 pos = aPos + aNorm * uOutline;
-      vec4 wp = uModel * vec4(pos, 1.0);
-      vWorldPos = wp.xyz;
       vLocalPos = aPos;
       vNorm = mat3(uModel) * aNorm;
-      gl_Position = uProj * uView * wp;
+      gl_Position = uProj * uView * uModel * vec4(pos, 1.0);
     }
   `;
 
@@ -108,44 +121,36 @@
     precision mediump float;
     varying vec3 vNorm;
     varying vec3 vLocalPos;
-    varying vec3 vWorldPos;
     uniform vec3 uColor;
-    uniform float uOutline;
-    uniform int uSkinType; // 0=human, 1=fur, 2=scales, 3=feathers
+    uniform int uIsOutline;
+    uniform int uSkinType;
     void main() {
-      if (uOutline > 0.0) {
+      if (uIsOutline == 1) {
         gl_FragColor = vec4(0.04, 0.05, 0.10, 1.0);
         return;
       }
       vec3 n = normalize(vNorm);
       vec3 lightDir = normalize(vec3(0.45, 0.85, 0.75));
       float ndotl = dot(n, lightDir);
-
-      // Toon-ступени (Brawl Stars стиль — яркий, без чёрных провалов!)
       float shade = 1.0;
       if (ndotl < -0.15) shade = 0.62;
       else if (ndotl < 0.35) shade = 0.84;
       else shade = 1.08;
 
-      // Процедурная фактура покрова
       vec3 base = uColor;
       if (uSkinType == 1) {
-        // Шерсть (мелкие ворсистые полоски)
         float fur = sin(vLocalPos.x * 42.0 + sin(vLocalPos.y * 30.0)) * cos(vLocalPos.y * 45.0);
         base *= (0.92 + 0.12 * fur);
       } else if (uSkinType == 2) {
-        // Змеиная чешуя (ромбическая сетка)
         float s1 = sin((vLocalPos.x + vLocalPos.y) * 28.0);
         float s2 = sin((vLocalPos.x - vLocalPos.y) * 28.0);
         float cell = smoothstep(0.0, 0.35, abs(s1 * s2));
         base *= (0.78 + 0.28 * cell);
       } else if (uSkinType == 3) {
-        // Перья (дугообразные ярусы)
         float f = sin(vLocalPos.y * 26.0 + cos(vLocalPos.x * 18.0) * 1.5);
         base *= (0.86 + 0.18 * step(0.0, f));
       }
 
-      // Rim-light подсветка контура
       vec3 viewDir = normalize(vec3(0.0, 0.2, 1.0));
       float rim = 1.0 - max(dot(n, viewDir), 0.0);
       float rimBoost = smoothstep(0.62, 0.95, rim) * 0.22;
@@ -159,6 +164,9 @@
     const s = gl.createShader(type);
     gl.shaderSource(s, src);
     gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s));
+    }
     return s;
   }
   const prog = gl.createProgram();
@@ -175,10 +183,10 @@
     uModel: gl.getUniformLocation(prog, "uModel"),
     uColor: gl.getUniformLocation(prog, "uColor"),
     uOutline: gl.getUniformLocation(prog, "uOutline"),
+    uIsOutline: gl.getUniformLocation(prog, "uIsOutline"),
     uSkinType: gl.getUniformLocation(prog, "uSkinType")
   };
 
-  // Матрицы 4x4
   const M4 = {
     ident() { return [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]; },
     persp(fov, asp, n, f) {
@@ -194,24 +202,11 @@
       }
       return o;
     },
-    trans(m, x, y, z) {
-      return M4.mul(m, [1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]);
-    },
-    scale(m, x, y, z) {
-      return M4.mul(m, [x,0,0,0, 0,y,0,0, 0,0,z,0, 0,0,0,1]);
-    },
-    rotX(m, a) {
-      const c = Math.cos(a), s = Math.sin(a);
-      return M4.mul(m, [1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]);
-    },
-    rotY(m, a) {
-      const c = Math.cos(a), s = Math.sin(a);
-      return M4.mul(m, [c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]);
-    },
-    rotZ(m, a) {
-      const c = Math.cos(a), s = Math.sin(a);
-      return M4.mul(m, [c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]);
-    }
+    trans(m, x, y, z) { return M4.mul(m, [1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]); },
+    scale(m, x, y, z) { return M4.mul(m, [x,0,0,0, 0,y,0,0, 0,0,z,0, 0,0,0,1]); },
+    rotX(m, a) { const c=Math.cos(a),s=Math.sin(a); return M4.mul(m,[1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]); },
+    rotY(m, a) { const c=Math.cos(a),s=Math.sin(a); return M4.mul(m,[c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]); },
+    rotZ(m, a) { const c=Math.cos(a),s=Math.sin(a); return M4.mul(m,[c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]); }
   };
 
   function hexToRgb(hex) {
@@ -219,7 +214,19 @@
     return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
   }
 
-  // Генераторы примитивов (Сфера и Конус)
+  function uploadMesh(pos, norm, idx) {
+    const vb = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+    const nb = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, nb);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norm), gl.STATIC_DRAW);
+    const ib = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+    return { vb, nb, ib, count: idx.length };
+  }
+
   function createSphere(lat, lon) {
     const pos = [], norm = [], idx = [];
     for (let y = 0; y <= lat; y++) {
@@ -229,8 +236,7 @@
         const nx = Math.cos(theta) * Math.sin(phi);
         const ny = Math.cos(phi);
         const nz = Math.sin(theta) * Math.sin(phi);
-        pos.push(nx, ny, nz);
-        norm.push(nx, ny, nz);
+        pos.push(nx, ny, nz); norm.push(nx, ny, nz);
       }
     }
     for (let y = 0; y < lat; y++) {
@@ -258,22 +264,6 @@
     return uploadMesh(pos, norm, idx);
   }
 
-  function uploadMesh(pos, norm, idx) {
-    const vb = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, vb);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
-
-    const nb = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, nb);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norm), gl.STATIC_DRAW);
-
-    const ib = gl.createBuffer();
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
-
-    return { vb, nb, ib, count: idx.length };
-  }
-
   const sphereMesh = createSphere(20, 26);
   const coneMesh = createCone(18);
 
@@ -282,41 +272,36 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vb);
     gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
     gl.enableVertexAttribArray(loc.aPos);
-
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.nb);
     gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
     gl.enableVertexAttribArray(loc.aNorm);
-
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ib);
     gl.uniformMatrix4fv(loc.uModel, false, modelMat);
     gl.uniform3fv(loc.uColor, rgb);
     gl.uniform1i(loc.uSkinType, skinType);
 
-    // 1. Чёрная Toon-обводка (отрисовка задних граней)
     if (outlineSize > 0) {
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.FRONT);
       gl.uniform1f(loc.uOutline, outlineSize);
+      gl.uniform1i(loc.uIsOutline, 1);
       gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
     }
 
-    // 2. Основной меш
     gl.cullFace(gl.BACK);
     gl.uniform1f(loc.uOutline, 0.0);
+    gl.uniform1i(loc.uIsOutline, 0);
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
   }
-
-  // --- АНИМАЦИИ МОНСТРА (Жест 6-7 + рандомные движения) ---
+    // --- АНИМАЦИИ ---
   let rotY = 0.25;
   let rotX = 0.08;
   let gesture67Timer = 0;
-  let idleAction = "breathe"; // breathe, jump, dance, wave, look
+  let idleAction = "breathe";
   let idleActionTimer = 2.5;
   let hitFlashTimer = 0;
 
-  function triggerGesture67() {
-    gesture67Timer = 2.6;
-  }
+  function triggerGesture67() { gesture67Timer = 2.6; }
 
   function pickRandomIdleAction() {
     const actions = ["breathe", "jump", "dance", "wave", "look"];
@@ -331,99 +316,74 @@
     return 0;
   }
 
-  function renderMonster(baseMat, cfg, time, isEnemy = false) {
+  function renderMonster(baseMat, cfg, time) {
     const sType = skinCode(cfg.skin);
     const bodyCol = cfg.bodyColor;
 
-    // Параметры туловища
     let bx = 1.0, by = 1.0, bz = 0.92;
     if (cfg.body === "pear") { bx = 1.12; by = 1.18; bz = 1.02; }
     if (cfg.body === "titan") { bx = 1.32; by = 1.12; bz = 1.08; }
 
-    // Рандомные движения
     let bounceY = Math.sin(time * 3.0) * 0.05;
     let tiltZ = 0;
     let headYaw = 0;
-    if (idleAction === "jump") {
-      bounceY = Math.abs(Math.sin(time * 6.5)) * 0.32;
-    } else if (idleAction === "dance") {
-      tiltZ = Math.sin(time * 7.0) * 0.18;
-      bounceY = Math.abs(Math.cos(time * 7.0)) * 0.12;
-    } else if (idleAction === "look") {
-      headYaw = Math.sin(time * 3.5) * 0.35;
-    }
+    if (idleAction === "jump") bounceY = Math.abs(Math.sin(time * 6.5)) * 0.32;
+    else if (idleAction === "dance") { tiltZ = Math.sin(time * 7.0) * 0.18; bounceY = Math.abs(Math.cos(time * 7.0)) * 0.12; }
+    else if (idleAction === "look") headYaw = Math.sin(time * 3.5) * 0.35;
 
     let root = M4.trans(baseMat, 0, bounceY, 0);
     root = M4.rotZ(root, tiltZ);
     root = M4.rotY(root, headYaw);
 
-    // 1. Туловище
-    const bodyM = M4.scale(root, bx, by, bz);
-    drawPart(sphereMesh, bodyM, bodyCol, sType, 0.045);
+    // Туловище
+    drawPart(sphereMesh, M4.scale(root, bx, by, bz), bodyCol, sType, 0.045);
 
-    // 2. Ноги (обычные, копыта, куриные, кентавр)
+    // Ноги
     const legY = -by * 0.86;
     if (cfg.legs === "normal") {
       [-0.44, 0.44].forEach((lx, i) => {
         const step = Math.sin(time * 4 + i * Math.PI) * 0.06;
         let lm = M4.trans(root, lx * bx, legY + step, 0.12);
-        lm = M4.scale(lm, 0.28, 0.32, 0.36);
-        drawPart(sphereMesh, lm, bodyCol, sType, 0.04);
+        drawPart(sphereMesh, M4.scale(lm, 0.28, 0.32, 0.36), bodyCol, sType, 0.04);
       });
     } else if (cfg.legs === "hooves") {
       [-0.44, 0.44].forEach((lx, i) => {
         const step = Math.sin(time * 4 + i * Math.PI) * 0.06;
         let leg = M4.trans(root, lx * bx, legY + 0.06 + step, 0.06);
-        leg = M4.scale(leg, 0.2, 0.28, 0.2);
-        drawPart(sphereMesh, leg, bodyCol, sType, 0.035);
-
+        drawPart(sphereMesh, M4.scale(leg, 0.2, 0.28, 0.2), bodyCol, sType, 0.035);
         let hoof = M4.trans(root, lx * bx, legY - 0.15 + step, 0.1);
-        hoof = M4.scale(hoof, 0.23, 0.14, 0.28);
-        drawPart(sphereMesh, hoof, "#2b211e", 0, 0.035);
+        drawPart(sphereMesh, M4.scale(hoof, 0.23, 0.14, 0.28), "#2b211e", 0, 0.035);
       });
     } else if (cfg.legs === "chicken") {
       [-0.42, 0.42].forEach((lx, i) => {
         const step = Math.sin(time * 5 + i * Math.PI) * 0.06;
         let shin = M4.trans(root, lx * bx, legY + 0.02 + step, 0.05);
-        shin = M4.scale(shin, 0.08, 0.34, 0.08);
-        drawPart(sphereMesh, shin, "#f59e0b", 0, 0.03);
+        drawPart(sphereMesh, M4.scale(shin, 0.08, 0.34, 0.08), "#f59e0b", 0, 0.03);
         [-0.12, 0, 0.12].forEach(ang => {
           let toe = M4.trans(root, lx * bx, legY - 0.22 + step, 0.16);
           toe = M4.rotY(toe, ang * 2.2);
-          toe = M4.scale(toe, 0.06, 0.05, 0.22);
-          drawPart(sphereMesh, toe, "#f59e0b", 0, 0.025);
+          drawPart(sphereMesh, M4.scale(toe, 0.06, 0.05, 0.22), "#f59e0b", 0, 0.025);
         });
       });
     } else if (cfg.legs === "centaur") {
-      // Кентавр: удлинённый круп сзади + 4 ноги с копытами
       let cBody = M4.trans(root, 0, -0.35, -0.65);
-      cBody = M4.scale(cBody, 0.72, 0.56, 0.95);
-      drawPart(sphereMesh, cBody, bodyCol, sType, 0.04);
-
-      const coords = [
-        [-0.42, 0.22], [0.42, 0.22],
-        [-0.42, -1.25], [0.42, -1.25]
-      ];
+      drawPart(sphereMesh, M4.scale(cBody, 0.72, 0.56, 0.95), bodyCol, sType, 0.04);
+      const coords = [[-0.42, 0.22], [0.42, 0.22], [-0.42, -1.25], [0.42, -1.25]];
       coords.forEach(([lx, lz], i) => {
         const step = Math.sin(time * 5 + i * 1.4) * 0.06;
         let l = M4.trans(root, lx, -0.88 + step, lz);
-        l = M4.scale(l, 0.14, 0.42, 0.14);
-        drawPart(sphereMesh, l, bodyCol, sType, 0.03);
-
+        drawPart(sphereMesh, M4.scale(l, 0.14, 0.42, 0.14), bodyCol, sType, 0.03);
         let h = M4.trans(root, lx, -1.16 + step, lz + 0.04);
-        h = M4.scale(h, 0.16, 0.12, 0.2);
-        drawPart(sphereMesh, h, "#1e1b18", 0, 0.03);
+        drawPart(sphereMesh, M4.scale(h, 0.16, 0.12, 0.2), "#1e1b18", 0, 0.03);
       });
     }
 
-    // 3. Руки или Лапы с когтями + Анимация Жеста 6-7
+    // Руки
     [-1, 1].forEach(side => {
       let armAngleZ = side * 0.45 + Math.sin(time * 3.2) * 0.1;
       let armAngleX = 0.25;
       let armLiftY = 0;
-
       if (gesture67Timer > 0) {
-        // Жест «6-7»: руки вытянуты вперёд ладонями вверх, поочерёдно качаются вверх-вниз
         const phase = Math.sin(time * 12.0 + (side === 1 ? Math.PI : 0));
         armAngleZ = side * 0.18;
         armAngleX = -1.15 + phase * 0.25;
@@ -431,29 +391,24 @@
       } else if (idleAction === "wave" && side === 1) {
         armAngleZ = 2.3 + Math.sin(time * 10.0) * 0.35;
       }
-
       let arm = M4.trans(root, side * (bx * 0.96), 0.05 + armLiftY, 0.1);
       arm = M4.rotZ(arm, armAngleZ);
       arm = M4.rotX(arm, armAngleX);
       arm = M4.trans(arm, side * 0.32, -0.1, 0);
 
       if (cfg.arms === "hands") {
-        const handM = M4.scale(arm, 0.36, 0.22, 0.24);
-        drawPart(sphereMesh, handM, bodyCol, sType, 0.04);
+        drawPart(sphereMesh, M4.scale(arm, 0.36, 0.22, 0.24), bodyCol, sType, 0.04);
       } else {
-        // Лапы с когтями
-        const pawM = M4.scale(arm, 0.42, 0.26, 0.3);
-        drawPart(sphereMesh, pawM, bodyCol, sType, 0.04);
+        drawPart(sphereMesh, M4.scale(arm, 0.42, 0.26, 0.3), bodyCol, sType, 0.04);
         [-0.09, 0, 0.09].forEach(cz => {
           let claw = M4.trans(arm, side * 0.38, -0.04, cz);
           claw = M4.rotZ(claw, -side * 1.4);
-          claw = M4.scale(claw, 0.05, 0.14, 0.05);
-          drawPart(coneMesh, claw, "#ffffff", 0, 0.02);
+          drawPart(coneMesh, M4.scale(claw, 0.05, 0.14, 0.05), "#ffffff", 0, 0.02);
         });
       }
     });
 
-    // 4. Глаза (1, 2, 3 или 4 глаза заданного цвета)
+    // Глаза
     const eyeLayouts = {
       1: [[0, 0.24, 0.94, 0.25]],
       2: [[-0.28, 0.22, 0.9, 0.19], [0.28, 0.22, 0.9, 0.19]],
@@ -462,84 +417,62 @@
     };
     const eyes = eyeLayouts[cfg.eyeCount] || eyeLayouts[2];
     eyes.forEach(([ex, ey, ez, er]) => {
-      // Белок / радужка
       let em = M4.trans(root, ex * bx * 0.88, ey * by, ez * bz);
-      em = M4.scale(em, er, er * 1.08, er * 0.65);
-      drawPart(sphereMesh, em, cfg.eyeColor, 0, 0.03);
-
-      // Зрачок
+      drawPart(sphereMesh, M4.scale(em, er, er * 1.08, er * 0.65), cfg.eyeColor, 0, 0.03);
       let pm = M4.trans(root, ex * bx * 0.88, ey * by, (ez + er * 0.42) * bz);
-      pm = M4.scale(pm, er * 0.46, er * 0.52, er * 0.35);
-      drawPart(sphereMesh, pm, "#0b0e1a", 0, 0);
+      drawPart(sphereMesh, M4.scale(pm, er * 0.46, er * 0.52, er * 0.35), "#0b0e1a", 0, 0);
     });
 
-    // 5. Рога (нет, острые, бычьи, корона)
+    // Рога
     if (cfg.horns === "imp") {
       [-0.45, 0.45].forEach(hx => {
         let hm = M4.trans(root, hx * bx, by * 0.86, 0.05);
         hm = M4.rotZ(hm, -hx * 0.55);
-        hm = M4.scale(hm, 0.16, 0.38, 0.16);
-        drawPart(coneMesh, hm, "#fde047", 0, 0.035);
+        drawPart(coneMesh, M4.scale(hm, 0.16, 0.38, 0.16), "#fde047", 0, 0.035);
       });
     } else if (cfg.horns === "bull") {
       [-0.65, 0.65].forEach(hx => {
         let hm = M4.trans(root, hx * bx, by * 0.72, 0.1);
         hm = M4.rotZ(hm, -hx * 1.15);
-        hm = M4.scale(hm, 0.2, 0.46, 0.2);
-        drawPart(coneMesh, hm, "#f8fafc", 0, 0.035);
+        drawPart(coneMesh, M4.scale(hm, 0.2, 0.46, 0.2), "#f8fafc", 0, 0.035);
       });
     } else if (cfg.horns === "crown") {
       [-0.36, 0, 0.36].forEach((hx, idx) => {
         let hm = M4.trans(root, hx * bx, by * 0.95 + (idx === 1 ? 0.08 : 0), 0.12);
         hm = M4.rotZ(hm, -hx * 0.35);
-        hm = M4.scale(hm, 0.13, idx === 1 ? 0.36 : 0.28, 0.13);
-        drawPart(coneMesh, hm, "#fbbf24", 0, 0.035);
+        drawPart(coneMesh, M4.scale(hm, 0.13, idx === 1 ? 0.36 : 0.28, 0.13), "#fbbf24", 0, 0.035);
       });
     }
 
-    // 6. Рот (4 вида: 0=клыки, 1=ухмылка, 2=шок, 3=оскал)
+    // Рот
     const mouthZ = bz * 0.94;
     if (cfg.mouth === 0) {
-      let m = M4.trans(root, 0, -0.18 * by, mouthZ);
-      m = M4.scale(m, 0.34, 0.1, 0.12);
-      drawPart(sphereMesh, m, "#2a0814", 0, 0.025);
+      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.18 * by, mouthZ), 0.34, 0.1, 0.12), "#2a0814", 0, 0.025);
       [-0.18, 0.18].forEach(fx => {
         let f = M4.trans(root, fx, -0.23 * by, mouthZ + 0.04);
         f = M4.rotX(f, Math.PI);
-        f = M4.scale(f, 0.06, 0.11, 0.06);
-        drawPart(coneMesh, f, "#ffffff", 0, 0.02);
+        drawPart(coneMesh, M4.scale(f, 0.06, 0.11, 0.06), "#ffffff", 0, 0.02);
       });
     } else if (cfg.mouth === 1) {
       let m = M4.trans(root, 0.06, -0.18 * by, mouthZ);
       m = M4.rotZ(m, 0.22);
-      m = M4.scale(m, 0.38, 0.08, 0.1);
-      drawPart(sphereMesh, m, "#1e1b4b", 0, 0.025);
+      drawPart(sphereMesh, M4.scale(m, 0.38, 0.08, 0.1), "#1e1b4b", 0, 0.025);
     } else if (cfg.mouth === 2) {
-      let m = M4.trans(root, 0, -0.2 * by, mouthZ);
-      m = M4.scale(m, 0.18, 0.22, 0.14);
-      drawPart(sphereMesh, m, "#2a0814", 0, 0.03);
+      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.2 * by, mouthZ), 0.18, 0.22, 0.14), "#2a0814", 0, 0.03);
     } else {
-      let m = M4.trans(root, 0, -0.2 * by, mouthZ);
-      m = M4.scale(m, 0.42, 0.16, 0.12);
-      drawPart(sphereMesh, m, "#ffffff", 0, 0.03);
+      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.2 * by, mouthZ), 0.42, 0.16, 0.12), "#ffffff", 0, 0.03);
     }
 
-    // 7. Борода гнома (вкл / выкл)
+    // Борода
     if (Number(cfg.beard) === 1) {
-      const tiers = [
-        [0, -0.34 * by, bz * 0.92, 0.48, 0.24, 0.24],
-        [0, -0.54 * by, bz * 0.88, 0.36, 0.24, 0.22],
-        [0, -0.72 * by, bz * 0.82, 0.22, 0.22, 0.18]
-      ];
-      tiers.forEach(([x, y, z, sx, sy, sz]) => {
-        let bm = M4.trans(root, x, y, z);
-        bm = M4.scale(bm, sx, sy, sz);
-        drawPart(sphereMesh, bm, "#f1f5f9", 1, 0.035);
-      });
+      [[0, -0.34, 0.92, 0.48, 0.24, 0.24], [0, -0.54, 0.88, 0.36, 0.24, 0.22], [0, -0.72, 0.82, 0.22, 0.22, 0.18]]
+        .forEach(([x, y, z, sx, sy, sz]) => {
+          drawPart(sphereMesh, M4.scale(M4.trans(root, x, y * by, z * bz), sx, sy, sz), "#f1f5f9", 1, 0.035);
+        });
     }
   }
 
-  // --- УПРАВЛЕНИЕ ВРАЩЕНИЕМ И СВАЙПАМИ ---
+  // --- УПРАВЛЕНИЕ СВАЙПАМИ ---
   let pointerDown = false;
   let startX = 0, startY = 0, lastX = 0, lastY = 0;
 
@@ -553,10 +486,7 @@
     if (!pointerDown) return;
     const dx = e.clientX - lastX;
     const dy = e.clientY - lastY;
-    lastX = e.clientX;
-    lastY = e.clientY;
-
-    // В лобби и редакторе крутим монстра на 360 градусов (без начисления уровней!)
+    lastX = e.clientX; lastY = e.clientY;
     if (currentScreen === "lobby" || currentScreen === "editor") {
       rotY += dx * 0.012;
       rotX = Math.max(-0.6, Math.min(0.7, rotX + dy * 0.008));
@@ -568,29 +498,21 @@
     pointerDown = false;
     const totalDx = e.clientX - startX;
     const totalDy = e.clientY - startY;
-
-    // Свайпы работают ТОЛЬКО во время активного боя!
-    if (currentScreen === "battle" && battle.active) {
-      if (Math.hypot(totalDx, totalDy) > 35) {
-        let dir = "";
-        if (Math.abs(totalDx) > Math.abs(totalDy)) {
-          dir = totalDx > 0 ? "RIGHT" : "LEFT";
-        } else {
-          dir = totalDy > 0 ? "DOWN" : "UP";
-        }
-        handleBattleSwipe(dir);
-      }
+    if (currentScreen === "battle" && battle.active && Math.hypot(totalDx, totalDy) > 35) {
+      let dir;
+      if (Math.abs(totalDx) > Math.abs(totalDy)) dir = totalDx > 0 ? "RIGHT" : "LEFT";
+      else dir = totalDy > 0 ? "DOWN" : "UP";
+      handleBattleSwipe(dir);
     }
   });
 
-  // Поддержка стрелок клавиатуры в бою для удобства на ПК
   window.addEventListener("keydown", e => {
     if (currentScreen !== "battle" || !battle.active) return;
     const map = { ArrowLeft: "LEFT", ArrowRight: "RIGHT", ArrowUp: "UP", ArrowDown: "DOWN" };
     if (map[e.key]) handleBattleSwipe(map[e.key]);
   });
 
-  // --- ЛОГИКА БОЯ (PVP СТАВКИ, УСКОРЕНИЕ КАЖДЫЕ 10 СЕК, 3 ОШИБКИ) ---
+  // --- БОЙ ---
   const DIRS = [
     { code: "LEFT", sym: "⬅️", text: "СВАЙП ВЛЕВО" },
     { code: "RIGHT", sym: "➡️", text: "СВАЙП ВПРАВО" },
@@ -599,16 +521,9 @@
   ];
 
   const battle = {
-    active: false,
-    mistakes: 0,
-    hits: 0,
-    targetHits: 10,
-    elapsed: 0,
-    arrowTimer: 2.2,
-    arrowMax: 2.2,
-    currentDir: DIRS[0],
-    stakedItemId: null,
-    enemyCfg: null
+    active: false, mistakes: 0, hits: 0, targetHits: 10,
+    elapsed: 0, arrowTimer: 2.2, arrowMax: 2.2,
+    currentDir: DIRS[0], stakedItemId: null, enemyCfg: null
   };
 
   function nextBattleArrow() {
@@ -616,16 +531,15 @@
     const speedMult = 1 + Math.floor(battle.elapsed / 10) * 0.25;
     battle.arrowMax = Math.max(0.75, 2.2 / speedMult);
     battle.arrowTimer = battle.arrowMax;
-
-    document.getElementById("arrow-symbol").textContent = battle.currentDir.sym;
-    document.getElementById("arrow-label").textContent = battle.currentDir.text;
-    document.getElementById("battle-speed").textContent = "СКОРОСТЬ x" + speedMult.toFixed(1);
+    document.getElementById("battle-arrow").textContent = battle.currentDir.sym;
+    document.getElementById("battle-arrow-text").textContent = battle.currentDir.text;
+    document.getElementById("battle-speed-info").textContent = "Скорость: x" + speedMult.toFixed(1);
   }
 
   function updateBattleHUD() {
     const left = Math.max(0, 3 - battle.mistakes);
-    document.getElementById("battle-hearts").textContent = "❤️".repeat(left) + "🖤".repeat(battle.mistakes);
-    document.getElementById("battle-score").textContent = `УДАРОВ: ${battle.hits} / ${battle.targetHits}`;
+    document.getElementById("battle-p1-hearts").textContent = "❤️".repeat(left) + "🖤".repeat(battle.mistakes);
+    document.getElementById("battle-p2-hearts").textContent = "❤️".repeat(Math.max(0, 3 - Math.floor(battle.hits / Math.ceil(battle.targetHits / 3)))) + "🖤".repeat(Math.min(3, Math.floor(battle.hits / Math.ceil(battle.targetHits / 3))));
   }
 
   function startBattle(stakedItemId) {
@@ -653,7 +567,11 @@
       mouth: Math.floor(Math.random() * 4),
       beard: Math.random() > 0.75 ? 1 : 0
     };
-
+    document.getElementById("battle-p1-name").textContent = state.name || "Ты";
+    document.getElementById("battle-p2-name").textContent = "Бот";
+    document.getElementById("battle-stake-badge").textContent = stakedItemId
+      ? "Ставка: " + (ALL_ITEMS.find(i => i.id === stakedItemId) || {}).name
+      : "Ставка: Опыт";
     showScreen("battle");
     updateBattleHUD();
     nextBattleArrow();
@@ -665,11 +583,8 @@
       battle.hits++;
       hitFlashTimer = 0.25;
       updateBattleHUD();
-      if (battle.hits >= battle.targetHits) {
-        finishBattle(true);
-      } else {
-        nextBattleArrow();
-      }
+      if (battle.hits >= battle.targetHits) finishBattle(true);
+      else nextBattleArrow();
     } else {
       registerBattleMistake();
     }
@@ -678,88 +593,134 @@
   function registerBattleMistake() {
     battle.mistakes++;
     updateBattleHUD();
-    if (battle.mistakes >= 3) {
-      finishBattle(false);
-    } else {
-      nextBattleArrow();
-    }
+    if (battle.mistakes >= 3) finishBattle(false);
+    else nextBattleArrow();
   }
 
   function finishBattle(win) {
     battle.active = false;
     const titleEl = document.getElementById("result-title");
     const descEl = document.getElementById("result-desc");
-
     if (win) {
-      // Начисление 10 опыта и проверка повышения уровня (до 5000)
-      state.xp += 10;
-      state.stars += 15;
+      state.xp += 10; state.stars += 15;
       while (state.level < 5000 && state.xp >= xpNeededForLevel(state.level)) {
         state.xp -= xpNeededForLevel(state.level);
         state.level++;
       }
-
-      // Награда: случайная вещь соперника
       const reward = ALL_ITEMS[Math.floor(Math.random() * ALL_ITEMS.length)];
-      if (!state.inventory.includes(reward.id)) {
-        state.inventory.push(reward.id);
-      }
+      if (!state.inventory.includes(reward.id)) state.inventory.push(reward.id);
       titleEl.textContent = "ПОБЕДА В ДУЭЛИ!";
       descEl.textContent = `+10 опыта, +15 ⭐ и трофей: «${reward.name}»!`;
     } else {
-      // Потеря поставленной вещи (если была выбрана)
       if (battle.stakedItemId) {
         const idx = state.inventory.indexOf(battle.stakedItemId);
         if (idx !== -1) state.inventory.splice(idx, 1);
       }
       titleEl.textContent = "ПОРАЖЕНИЕ (3 ОШИБКИ)";
-      descEl.textContent = battle.stakedItemId
-        ? "Соперник забрал твою ставку! Попробуй взять реванш."
-        : "Ты проиграл тренировочный бой на опыт.";
+      descEl.textContent = battle.stakedItemId ? "Соперник забрал твою ставку!" : "Ты проиграл тренировочный бой.";
     }
-
     saveState();
-    document.getElementById("modal-result").classList.add("active");
+    openModal("modal-result");
   }
 
-  // --- UI СОБЫТИЯ ---
+  // --- ЛОББИ UI ---
   function updateLobbyUI() {
-    document.getElementById("hud-name").textContent = state.name || "МОНСТР";
-    document.getElementById("hud-level").textContent = `УРОВЕНЬ ${state.level} / 5000`;
-    document.getElementById("hud-stars").textContent = `⭐ ${state.stars}`;
-    document.getElementById("hud-items-count").textContent = state.inventory.length;
-
+    document.getElementById("lobby-name").textContent = state.name || "МОНСТР";
+    document.getElementById("lobby-level").textContent = state.level;
+    document.getElementById("lobby-stars").textContent = state.stars;
+    document.getElementById("inv-count").textContent = state.inventory.length;
     const need = xpNeededForLevel(state.level);
-    document.getElementById("hud-xp-text").textContent = `ОПЫТ: ${state.xp} / ${need}`;
-    document.getElementById("hud-xp-fill").style.width = `${Math.min(100, (state.xp / need) * 100)}%`;
+    document.getElementById("lobby-xp-text").textContent = `${state.xp} / ${need} XP`;
+    document.getElementById("lobby-xp-fill").style.width = `${Math.min(100, (state.xp / need) * 100)}%`;
+  }
+
+  // --- РЕДАКТОР ---
+  const EDITOR_OPTS = {
+    body: [["round","Круглый"],["pear","Груша"],["titan","Титан"]],
+    skin: [["human","Кожа"],["fur","Шерсть"],["scales","Чешуя"],["feathers","Перья"]],
+    horns: [["none","Нет"],["imp","Бесы"],["bull","Бык"],["crown","Корона"]],
+    legs: [["normal","Обычные"],["hooves","Копыта"],["chicken","Куриные"],["centaur","Кентавр"]],
+    arms: [["hands","Руки"],["paws","Лапы"]],
+    mouth: [[0,"Клыки"],[1,"Ухмылка"],[2,"Шок"],[3,"Оскал"]],
+    beard: [[0,"Нет"],[1,"Есть"]],
+    eyeCount: [[1,"1"],[2,"2"],[3,"3"],[4,"4"]]
+  };
+  const BODY_COLORS = ["#ff5964","#38bdf8","#4ade80","#c084fc","#fbbf24","#f43f5e","#fb923c","#a3e635"];
+  const EYE_COLORS = ["#fde047","#38bdf8","#f43f5e","#a3e635","#ffffff","#c084fc"];
+
+  function buildEditor() {
+    Object.keys(EDITOR_OPTS).forEach(opt => {
+      const box = document.getElementById("opt-" + (opt === "eyeCount" ? "eye-count" : opt));
+      if (!box) return;
+      box.innerHTML = "";
+      EDITOR_OPTS[opt].forEach(([val, label]) => {
+        const b = document.createElement("button");
+        b.className = "opt-btn";
+        b.setAttribute("data-opt", opt);
+        b.setAttribute("data-val", String(val));
+        b.textContent = label;
+        b.addEventListener("click", () => {
+          let v = val;
+          if (["eyeCount","mouth","beard"].includes(opt)) v = Number(val);
+          state.monster[opt] = v;
+          saveState();
+          syncEditorButtons();
+        });
+        box.appendChild(b);
+      });
+    });
+
+    ["bodyColor","eyeColor"].forEach(opt => {
+      const box = document.getElementById("opt-" + (opt === "bodyColor" ? "body-color" : "eye-color"));
+      if (!box) return;
+      box.innerHTML = "";
+      const colors = opt === "bodyColor" ? BODY_COLORS : EYE_COLORS;
+      colors.forEach(c => {
+        const d = document.createElement("div");
+        d.className = "color-dot";
+        d.style.background = c;
+        d.setAttribute("data-opt", opt);
+        d.setAttribute("data-val", c);
+        d.addEventListener("click", () => {
+          state.monster[opt] = c;
+          saveState();
+          syncEditorButtons();
+        });
+        box.appendChild(d);
+      });
+    });
+    syncEditorButtons();
   }
 
   function syncEditorButtons() {
-    document.getElementById("editor-monster-title").textContent = "РЕДАКТОР: " + (state.name || "МОНСТР");
-    document.querySelectorAll("#editor-controls-box .ed-controls").forEach(group => {
-      const opt = group.getAttribute("data-opt");
+    document.getElementById("editor-name-label").textContent = state.name || "Монстр";
+    document.querySelectorAll("#screen-editor [data-opt]").forEach(el => {
+      const opt = el.getAttribute("data-opt");
       const cur = String(state.monster[opt]);
-      group.querySelectorAll("[data-val]").forEach(btn => {
-        btn.classList.toggle("active", btn.getAttribute("data-val") === cur);
-      });
+      el.classList.toggle("selected", el.getAttribute("data-val") === cur);
     });
   }
 
-  document.getElementById("editor-controls-box").addEventListener("click", e => {
-    const btn = e.target.closest("[data-val]");
-    if (!btn) return;
-    const group = btn.closest(".ed-controls");
-    const opt = group.getAttribute("data-opt");
-    let val = btn.getAttribute("data-val");
-    if (["eyeCount", "mouth", "beard"].includes(opt)) val = Number(val);
-    state.monster[opt] = val;
+  document.getElementById("btn-editor-random").addEventListener("click", () => {
+    const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+    state.monster.body = pick(["round","pear","titan"]);
+    state.monster.skin = pick(["human","fur","scales","feathers"]);
+    state.monster.bodyColor = pick(BODY_COLORS);
+    state.monster.eyeCount = 1 + Math.floor(Math.random() * 4);
+    state.monster.eyeColor = pick(EYE_COLORS);
+    state.monster.horns = pick(["none","imp","bull","crown"]);
+    state.monster.legs = pick(["normal","hooves","chicken","centaur"]);
+    state.monster.arms = pick(["hands","paws"]);
+    state.monster.mouth = Math.floor(Math.random() * 4);
+    state.monster.beard = Math.random() > 0.6 ? 1 : 0;
     saveState();
     syncEditorButtons();
   });
 
-  document.getElementById("btn-to-editor").addEventListener("click", () => {
-    const rawName = document.getElementById("input-monster-name").value.trim();
-    state.name = rawName || "Гром-Клык";
+  // --- НАВИГАЦИЯ ---
+  document.getElementById("btn-start-create").addEventListener("click", () => {
+    const raw = document.getElementById("input-monster-name").value.trim();
+    state.name = raw || "Гром-Клык";
     saveState();
     showScreen("editor");
   });
@@ -767,21 +728,19 @@
   document.getElementById("btn-save-monster").addEventListener("click", () => {
     state.created = true;
     saveState();
-    rotY = 0.25;
-    rotX = 0.08;
+    rotY = 0.25; rotX = 0.08;
     showScreen("lobby");
   });
 
   document.getElementById("btn-open-editor").addEventListener("click", () => showScreen("editor"));
   document.getElementById("btn-gesture-67").addEventListener("click", triggerGesture67);
 
-  // Модалка ставок перед боем
+  // --- СТАВКИ ---
   let selectedStakeId = null;
-  document.getElementById("btn-start-battle").addEventListener("click", () => {
-    const list = document.getElementById("stake-items-list");
+  document.getElementById("btn-open-battle-setup").addEventListener("click", () => {
+    const list = document.getElementById("stake-list");
     list.innerHTML = "";
     selectedStakeId = null;
-
     const noneCard = document.createElement("div");
     noneCard.className = "item-card selected";
     noneCard.innerHTML = `<div>Без ставки</div><span class="item-tag">Бой на опыт</span>`;
@@ -791,7 +750,6 @@
       noneCard.classList.add("selected");
     };
     list.appendChild(noneCard);
-
     state.inventory.forEach(itemId => {
       const item = ALL_ITEMS.find(x => x.id === itemId);
       if (!item) return;
@@ -805,39 +763,49 @@
       };
       list.appendChild(card);
     });
-
-    document.getElementById("modal-stake").classList.add("active");
+    openModal("modal-stake");
   });
 
-  document.getElementById("btn-cancel-stake").addEventListener("click", () => {
-    document.getElementById("modal-stake").classList.remove("active");
-  });
-
+  document.getElementById("btn-cancel-stake").addEventListener("click", () => closeModal("modal-stake"));
   document.getElementById("btn-confirm-battle").addEventListener("click", () => {
-    document.getElementById("modal-stake").classList.remove("active");
+    closeModal("modal-stake");
     startBattle(selectedStakeId);
   });
-
-  document.getElementById("btn-surrender").addEventListener("click", () => {
-    if (battle.active) finishBattle(false);
-  });
-
+  document.getElementById("btn-surrender").addEventListener("click", () => { if (battle.active) finishBattle(false); });
   document.getElementById("btn-result-ok").addEventListener("click", () => {
-    document.getElementById("modal-result").classList.remove("active");
+    closeModal("modal-result");
     showScreen("lobby");
   });
 
-  // Модалка вещей / магазина
-  function renderShopModal() {
-    const list = document.getElementById("shop-items-list");
+  // --- ИНВЕНТАРЬ ---
+  document.getElementById("btn-open-inventory").addEventListener("click", () => {
+    const list = document.getElementById("inventory-list");
+    list.innerHTML = "";
+    if (state.inventory.length === 0) {
+      list.innerHTML = `<div class="item-card">Пусто. Купи что-нибудь в магазине.</div>`;
+    } else {
+      state.inventory.forEach(id => {
+        const item = ALL_ITEMS.find(x => x.id === id);
+        if (!item) return;
+        const card = document.createElement("div");
+        card.className = "item-card";
+        card.innerHTML = `<div>${item.name}</div><span class="item-tag">${item.slot}</span>`;
+        list.appendChild(card);
+      });
+    }
+    openModal("modal-inventory");
+  });
+
+  // --- МАГАЗИН ---
+  function renderShop() {
+    const list = document.getElementById("shop-list");
     list.innerHTML = "";
     ALL_ITEMS.forEach(item => {
       const owned = state.inventory.includes(item.id);
       const card = document.createElement("div");
       card.className = "item-card" + (owned ? " selected" : "");
       card.innerHTML = `
-        <div>${item.name}</div>
-        <div style="font-size:11px; color:#94a3b8;">${item.slot}</div>
+        <div><div style="font-weight:800;">${item.name}</div><div class="item-tag">${item.slot}</div></div>
         <span class="item-tag">${owned ? "В инвентаре ✔" : "Купить: " + item.cost + " ⭐"}</span>
       `;
       if (!owned && state.stars >= item.cost) {
@@ -846,24 +814,16 @@
           state.inventory.push(item.id);
           saveState();
           updateLobbyUI();
-          renderShopModal();
+          renderShop();
         };
       }
       list.appendChild(card);
     });
   }
+  document.getElementById("btn-open-shop").addEventListener("click", () => { renderShop(); openModal("modal-shop"); });
 
-  document.getElementById("btn-open-shop").addEventListener("click", () => {
-    renderShopModal();
-    document.getElementById("modal-shop").classList.add("active");
-  });
-  document.getElementById("btn-close-shop").addEventListener("click", () => {
-    document.getElementById("modal-shop").classList.remove("active");
-  });
-
-  // --- ГЛАВНЫЙ ЦИКЛ РЕНДЕРА ---
+  // --- ГЛАВНЫЙ ЦИКЛ ---
   let prevTime = performance.now();
-
   function loop(now) {
     const dt = Math.min(0.05, (now - prevTime) / 1000);
     prevTime = now;
@@ -875,18 +835,14 @@
     idleActionTimer -= dt;
     if (idleActionTimer <= 0) pickRandomIdleAction();
 
-    // Таймер стрелки в бою
     if (currentScreen === "battle" && battle.active) {
       battle.elapsed += dt;
       battle.arrowTimer -= dt;
       const pct = Math.max(0, (battle.arrowTimer / battle.arrowMax) * 100);
       document.getElementById("arrow-timer").style.width = pct + "%";
-      if (battle.arrowTimer <= 0) {
-        registerBattleMistake();
-      }
+      if (battle.arrowTimer <= 0) registerBattleMistake();
     }
 
-    // Цвет фона (насыщенный сине-фиолетовый Brawl Stars фон)
     gl.clearColor(0.11, 0.14, 0.34, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
@@ -895,40 +851,37 @@
     gl.uniformMatrix4fv(loc.uProj, false, proj);
 
     if (currentScreen === "battle") {
-      // В бою: два монстра стоят друг напротив друга, но лицом к игроку!
       const view = M4.trans(M4.ident(), 0, -0.35, -5.6);
       gl.uniformMatrix4fv(loc.uView, false, view);
-
       let leftM = M4.trans(M4.ident(), -1.35, 0, 0);
       leftM = M4.rotY(leftM, 0.25);
-      renderMonster(leftM, state.monster, t, false);
-
+      renderMonster(leftM, state.monster, t);
       if (battle.enemyCfg) {
         let rightM = M4.trans(M4.ident(), 1.35, 0, hitFlashTimer > 0 ? -0.25 : 0);
         rightM = M4.rotY(rightM, -0.25);
-        renderMonster(rightM, battle.enemyCfg, t + 1.1, true);
+        renderMonster(rightM, battle.enemyCfg, t + 1.1);
       }
     } else {
-      // Вступ, Редактор и Лобби: крупный монстр по центру с обзором 360°
       const offsetY = currentScreen === "editor" ? 0.65 : 0.1;
       const zoomZ = currentScreen === "editor" ? -4.7 : -4.2;
       const view = M4.trans(M4.ident(), 0, offsetY, zoomZ);
       gl.uniformMatrix4fv(loc.uView, false, view);
-
       let m = M4.ident();
       m = M4.rotX(m, rotX);
       m = M4.rotY(m, rotY);
-      renderMonster(m, state.monster, t, false);
+      renderMonster(m, state.monster, t);
     }
-
     requestAnimationFrame(loop);
   }
 
-  // Запуск с правильного экрана
-  if (state.created && state.name) {
-    showScreen("lobby");
-  } else {
-    showScreen("welcome");
-  }
+  // --- СТАРТ ---
+  buildEditor();
+  if (state.created && state.name) showScreen("lobby");
+  else showScreen("welcome");
   requestAnimationFrame(loop);
+
+  // Telegram WebApp (мягко, с фолбэком)
+  if (window.Telegram && window.Telegram.WebApp) {
+    try { window.Telegram.WebApp.ready(); window.Telegram.WebApp.expand(); } catch (e) {}
+  }
 })();
