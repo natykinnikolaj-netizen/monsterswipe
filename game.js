@@ -1,4 +1,4 @@
-console.log("GAME 3D - ANATOMY FIX");
+console.log("GAME 3D - PROPORTIONAL SKELETON");
 (function () {
   "use strict";
 
@@ -49,14 +49,15 @@ console.log("GAME 3D - ANATOMY FIX");
 
       vec3 finalColor = uColor.rgb * shade;
 
-      if (uSkinType == 1) { // Мех
+      // Процедурные текстуры (Мех, Чешуя, Перья)
+      if (uSkinType == 1) { 
         float fur = sin(vPos.x * 150.0) * sin(vPos.y * 150.0) * sin(vPos.z * 150.0);
         finalColor *= (0.9 + fur * 0.15);
-      } else if (uSkinType == 2) { // Чешуя
+      } else if (uSkinType == 2) { 
         float scaleX = fract(vPos.x * 20.0);
         float scaleY = fract(vPos.y * 20.0);
         if (scaleX < 0.1 || scaleY < 0.1) finalColor *= 0.6;
-      } else if (uSkinType == 3) { // Перья
+      } else if (uSkinType == 3) { 
         float feather = sin(vPos.y * 50.0 + vPos.x * 10.0);
         finalColor *= (0.8 + feather * 0.2);
       }
@@ -157,95 +158,96 @@ console.log("GAME 3D - ANATOMY FIX");
   if (cfg.skin === "feathers") skinType = 3;
 
   function renderMonster(base, cfg, t) {
-    let root = M4.trans(base, 0, Math.sin(t*3)*0.05, 0); 
+    // Базовое покачивание
+    let root = M4.trans(base, 0, Math.sin(t*2)*0.03, 0); 
     
-    // --- ТУЛОВИЩЕ ---
-    drawPart(sphere, M4.scale(root, 1, 1, 0.92), cfg.color, skinType);
+    // ТУЛОВИЩЕ (чуть вытянутое)
+    let torso = M4.scale(root, 0.9, 1.05, 0.85);
+    drawPart(sphere, torso, cfg.color, skinType);
 
-    // --- НОГИ (Бедро -> Колено -> Голень -> Ступня) ---
-    [-0.45, 0.45].forEach(side => {
-      // Бедро (свисает вниз)
-      let thigh = M4.trans(root, side, -0.6, 0);
-      drawPart(cylinder, M4.scale(thigh, 0.15, 0.3, 0.15), cfg.color, skinType);
-      
-      // Колено
-      let knee = M4.trans(root, side, -0.9, 0);
-      drawPart(sphere, M4.scale(knee, 0.16, 0.16, 0.16), cfg.color, skinType);
-      
-      // Голень (свисает вниз)
-      let shin = M4.trans(root, side, -1.1, 0);
-      drawPart(cylinder, M4.scale(shin, 0.1, 0.2, 0.1), cfg.color, skinType);
-      
-      // Ступня
-      let foot = M4.trans(root, side, -1.3, 0.1);
-      drawPart(sphere, M4.scale(foot, 0.15, 0.1, 0.25), cfg.color, skinType);
-    });
-
-    // --- РУКИ (Плечо -> Локоть -> Предплечье -> Кисть) ---
+    // --- РУКИ (Скелет: Тело -> Плечо -> Локоть -> Кисть) ---
     [-1, 1].forEach(side => {
-      // Плечо (выпирает вбок)
-      let shoulder = M4.trans(root, side * 0.95, 0.2, 0);
-      drawPart(sphere, M4.scale(shoulder, 0.2, 0.2, 0.2), cfg.color, skinType);
+      // 1. Плечо (точка крепления)
+      let shoulder = M4.trans(root, side * 0.85, 0.5, 0);
+      
+      // 2. Плечевая кость (свисает вниз)
+      let upperArm = M4.scale(shoulder, 0.2, 0.45, 0.2); 
+      drawPart(cylinder, upperArm, cfg.color, skinType);
 
-      // Рука (свисает вниз, чуть согнута)
-      let arm = M4.trans(root, side * 1.1, -0.1, 0);
-      arm = M4.rotZ(arm, side * 0.2);
-      drawPart(cylinder, M4.scale(arm, 0.12, 0.3, 0.12), cfg.color, skinType);
+      // 3. Локоть (смещен вниз на длину плеча + изгиб)
+      let elbow = M4.trans(shoulder, side * 0.1, -0.45, 0);
+      drawPart(sphere, M4.scale(elbow, 0.16, 0.16, 0.16), cfg.color, skinType);
 
-      // Локоть
-      let elbow = M4.trans(root, side * 1.15, -0.4, 0);
-      drawPart(sphere, M4.scale(elbow, 0.13, 0.13, 0.13), cfg.color, skinType);
+      // 4. Предплечье (свисает от локтя)
+      let forearm = M4.trans(elbow, side * 0.1, -0.35, 0.1);
+      forearm = M4.rotX(forearm, -0.2);
+      drawPart(cylinder, M4.scale(forearm, 0.15, 0.35, 0.15), cfg.color, skinType);
 
-      // Предплечье
-      let forearm = M4.trans(root, side * 1.15, -0.6, 0.05);
-      forearm = M4.rotX(forearm, -0.3);
-      drawPart(cylinder, M4.scale(forearm, 0.1, 0.2, 0.1), cfg.color, skinType);
-
-      // Кисть / Кулак
-      let hand = M4.trans(root, side * 1.15, -0.8, 0.1);
-      drawPart(sphere, M4.scale(hand, 0.14, 0.14, 0.14), cfg.color, skinType);
+      // 5. Кисть
+      let hand = M4.trans(forearm, 0, -0.35, 0);
+      drawPart(sphere, M4.scale(hand, 0.18, 0.18, 0.18), cfg.color, skinType);
     });
 
-    // --- ЛИЦО (Глаза, Рот, Усы, Борода) ---
-    let faceZ = 0.85; // Выносим лицо вперед
+    // --- НОГИ (Скелет: Тело -> Бедро -> Колено -> Ступня) ---
+    [-1, 1].forEach(side => {
+      // 1. Бедро
+      let hip = M4.trans(root, side * 0.4, -0.8, 0);
+      
+      // 2. Бедренная кость
+      drawPart(cylinder, M4.scale(hip, 0.25, 0.4, 0.25), cfg.color, skinType);
+
+      // 3. Колено
+      let knee = M4.trans(hip, 0, -0.4, 0);
+      drawPart(sphere, M4.scale(knee, 0.2, 0.2, 0.2), cfg.color, skinType);
+
+      // 4. Голень
+      let shin = M4.trans(knee, 0, -0.35, 0);
+      drawPart(cylinder, M4.scale(shin, 0.2, 0.35, 0.2), cfg.color, skinType);
+
+      // 5. Ступня (вытянутая вперед)
+      let foot = M4.trans(shin, 0, -0.35, 0.15);
+      drawPart(sphere, M4.scale(foot, 0.22, 0.15, 0.35), cfg.color, skinType);
+    });
+
+    // --- ЛИЦО (Привязано к передней части туловища) ---
+    let face = M4.trans(root, 0, 0.3, 0.8); // Выносим вперед
+
+    // Рот
+    drawPart(sphere, M4.scale(M4.trans(face, 0, -0.15, 0), 0.25, 0.08, 0.05), "#000000");
 
     // Глаза
     if (cfg.eyes === "human") {
       [-0.25, 0.25].forEach(ex => {
-        drawPart(sphere, M4.scale(M4.trans(root, ex, 0.3, faceZ), 0.15, 0.15, 0.1), cfg.eyeColor);
-        drawPart(sphere, M4.scale(M4.trans(root, ex, 0.3, faceZ + 0.05), 0.07, 0.07, 0.05), "#000");
+        drawPart(sphere, M4.scale(M4.trans(face, ex, 0.15, 0), 0.15, 0.15, 0.1), cfg.eyeColor);
+        drawPart(sphere, M4.scale(M4.trans(face, ex, 0.15, 0.08), 0.07, 0.07, 0.05), "#000");
       });
     } else if (cfg.eyes === "vampire") {
       [-0.25, 0.25].forEach(ex => {
-        drawPart(sphere, M4.scale(M4.trans(root, ex, 0.3, faceZ), 0.12, 0.2, 0.1), "#ff0000");
-        drawPart(sphere, M4.scale(M4.trans(root, ex, 0.3, faceZ + 0.05), 0.05, 0.12, 0.05), "#000");
+        drawPart(sphere, M4.scale(M4.trans(face, ex, 0.15, 0), 0.12, 0.2, 0.1), "#ff0000");
+        drawPart(sphere, M4.scale(M4.trans(face, ex, 0.15, 0.08), 0.05, 0.12, 0.05), "#000");
       });
     } else if (cfg.eyes === "five") {
-      [[-0.4, 0.4], [0.4, 0.4], [-0.2, 0.1], [0.2, 0.1], [0, 0.5]].forEach(([ex, ey]) => {
-        drawPart(sphere, M4.scale(M4.trans(root, ex, ey, faceZ), 0.08, 0.08, 0.05), cfg.eyeColor);
+      [[-0.3, 0.2], [0.3, 0.2], [-0.15, -0.1], [0.15, -0.1], [0, 0.4]].forEach(([ex, ey]) => {
+        drawPart(sphere, M4.scale(M4.trans(face, ex, ey, 0), 0.08, 0.08, 0.05), cfg.eyeColor);
       });
     }
-
-    // Рот
-    drawPart(sphere, M4.scale(M4.trans(root, 0, -0.1, faceZ + 0.05), 0.2, 0.05, 0.05), "#000000");
 
     // Усы
     if (cfg.beard === "mustache") {
-      let mx = M4.trans(root, 0, -0.05, faceZ + 0.1);
-      drawPart(cylinder, M4.mul(M4.scale(mx, 0.2, 0.02, 0.02), M4.rotZ(M4.ident(), Math.PI/2)), "#fff");
+      drawPart(cylinder, M4.mul(M4.scale(M4.trans(face, 0, -0.1, 0.1), 0.15, 0.02, 0.02), M4.rotZ(M4.ident(), Math.PI/2)), "#fff");
     }
 
-    // Борода (свисает с подбородка)
+    // Борода
     if (cfg.beard === "long") {
-      let beard = M4.trans(root, 0, -0.4, faceZ - 0.05);
+      let beard = M4.trans(root, 0, -0.4, 0.7);
       drawPart(cone, M4.mul(M4.scale(beard, 0.25, 0.4, 0.15), M4.rotX(M4.ident(), 0.2)), "#fff");
     }
 
     // --- РОГА ---
     if (cfg.horns === "imp") {
-      [-0.4, 0.4].forEach(hx => {
-        let hm = M4.trans(root, hx, 0.85, 0.1);
-        hm = M4.rotZ(hm, -hx * 0.5);
+      [-0.3, 0.3].forEach(hx => {
+        let hm = M4.trans(root, hx, 0.9, 0.2);
+        hm = M4.rotZ(hm, -hx * 0.6);
         drawPart(cone, M4.scale(hm, 0.12, 0.3, 0.12), "#fde047");
       });
     }
@@ -253,8 +255,7 @@ console.log("GAME 3D - ANATOMY FIX");
     // --- ПРИЧЕСКА ---
     if (cfg.hair === "mohawk") {
       for (let i = -0.2; i <= 0.2; i += 0.15) {
-        let spike = M4.trans(root, 0, 1.0, i);
-        drawPart(cone, M4.scale(spike, 0.08, 0.15, 0.08), cfg.color);
+        drawPart(cone, M4.scale(M4.trans(root, 0, 1.0, i), 0.08, 0.2, 0.08), cfg.color);
       }
     }
   }
@@ -266,7 +267,8 @@ console.log("GAME 3D - ANATOMY FIX");
     
     const aspect = canvas.width / canvas.height;
     gl.uniformMatrix4fv(loc.uProj, false, M4.persp(1.05, aspect, 0.1, 100));
-    gl.uniformMatrix4fv(loc.uView, false, M4.mul(M4.trans(M4.ident(),0,0,-4.5), M4.rotY(M4.ident(), rotY)));
+    // Отодвинули камеру чуть дальше, чтобы персонаж влез целиком
+    gl.uniformMatrix4fv(loc.uView, false, M4.mul(M4.trans(M4.ident(),0,-0.2,-5.5), M4.rotY(M4.ident(), rotY)));
     
     renderMonster(M4.ident(), cfg, now/1000);
     requestAnimationFrame(loop);
