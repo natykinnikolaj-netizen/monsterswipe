@@ -1,22 +1,11 @@
-console.log("GAME 3D - ADVANCED EDITOR");
+console.log("GAME 3D - ANATOMY FIX");
 (function () {
   "use strict";
 
   const state = window.currentMonsterState || {
-    monster: { 
-      color: "#ff5964", horns: "imp", eyeColor: "#fde047",
-      legs: "normal", arms: "normal", beard: "none", hair: "none", eyes: "human", skin: "smooth"
-    }
+    monster: { color: "#ff5964", horns: "imp", eyeColor: "#fde047", skin: "smooth", eyes: "human", beard: "none", hair: "none" }
   };
-
-  // Дефолтные настройки, если их нет
   const cfg = state.monster;
-  if (!cfg.legs) cfg.legs = "normal";
-  if (!cfg.arms) cfg.arms = "normal";
-  if (!cfg.beard) cfg.beard = "none";
-  if (!cfg.hair) cfg.hair = "none";
-  if (!cfg.eyes) cfg.eyes = "human";
-  if (!cfg.skin) cfg.skin = "smooth";
 
   const canvas = document.getElementById("gl-canvas");
   const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
@@ -30,7 +19,6 @@ console.log("GAME 3D - ADVANCED EDITOR");
   window.addEventListener("resize", resize);
   resize();
 
-  // Шейдеры с процедурными текстурами (Мех, Чешуя, Перья)
   const VS = `
     attribute vec3 aPos;
     attribute vec3 aNorm;
@@ -39,7 +27,7 @@ console.log("GAME 3D - ADVANCED EDITOR");
     varying vec3 vPos;
     void main() {
       vNorm = mat3(uModel) * aNorm;
-      vPos = aPos; // Позиция для генерации текстуры
+      vPos = aPos; 
       gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
     }
   `;
@@ -49,7 +37,7 @@ console.log("GAME 3D - ADVANCED EDITOR");
     varying vec3 vNorm;
     varying vec3 vPos;
     uniform vec4 uColor; 
-    uniform int uSkinType; // 0=гладкая, 1=мех, 2=чешуя, 3=перья
+    uniform int uSkinType; 
 
     void main() {
       vec3 n = normalize(vNorm);
@@ -61,18 +49,14 @@ console.log("GAME 3D - ADVANCED EDITOR");
 
       vec3 finalColor = uColor.rgb * shade;
 
-      // ПРОЦЕДУРНЫЕ ТЕКСТУРЫ
-      if (uSkinType == 1) {
-        // Мех (шум)
+      if (uSkinType == 1) { // Мех
         float fur = sin(vPos.x * 150.0) * sin(vPos.y * 150.0) * sin(vPos.z * 150.0);
         finalColor *= (0.9 + fur * 0.15);
-      } else if (uSkinType == 2) {
-        // Чешуя (сетка)
+      } else if (uSkinType == 2) { // Чешуя
         float scaleX = fract(vPos.x * 20.0);
         float scaleY = fract(vPos.y * 20.0);
         if (scaleX < 0.1 || scaleY < 0.1) finalColor *= 0.6;
-      } else if (uSkinType == 3) {
-        // Перья (полосы)
+      } else if (uSkinType == 3) { // Перья
         float feather = sin(vPos.y * 50.0 + vPos.x * 10.0);
         finalColor *= (0.8 + feather * 0.2);
       }
@@ -159,7 +143,6 @@ console.log("GAME 3D - ADVANCED EDITOR");
     gl.uniformMatrix4fv(loc.uModel, false, model);
     gl.uniform4f(loc.uColor, rgb[0], rgb[1], rgb[2], 1.0); 
     gl.uniform1i(loc.uSkinType, skinType); 
-    
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
   }
 
@@ -168,7 +151,6 @@ console.log("GAME 3D - ADVANCED EDITOR");
   canvas.addEventListener("pointermove", e => { if(!pointerDown) return; rotY += (e.clientX - lastX) * 0.015; lastX = e.clientX; });
   window.addEventListener("pointerup", () => pointerDown = false);
 
-  // ОПРЕДЕЛЯЕМ ТИП КОЖИ
   let skinType = 0;
   if (cfg.skin === "fur") skinType = 1;
   if (cfg.skin === "scales") skinType = 2;
@@ -177,76 +159,103 @@ console.log("GAME 3D - ADVANCED EDITOR");
   function renderMonster(base, cfg, t) {
     let root = M4.trans(base, 0, Math.sin(t*3)*0.05, 0); 
     
-    // ТЕЛО
+    // --- ТУЛОВИЩЕ ---
     drawPart(sphere, M4.scale(root, 1, 1, 0.92), cfg.color, skinType);
 
-    // НОГИ С КОЛЕНЯМИ
-    let legY = -0.8;
-    if (cfg.legs === "normal") {
-      [-0.45, 0.45].forEach(lx => {
-        // Бедро
-        let thigh = M4.trans(root, lx, legY + 0.3, 0);
-        drawPart(cylinder, M4.scale(thigh, 0.15, 0.3, 0.15), cfg.color, skinType);
-        // Колено и стопа
-        let foot = M4.trans(root, lx, legY - 0.1, 0.1);
-        drawPart(sphere, M4.scale(foot, 0.18, 0.15, 0.25), cfg.color, skinType);
-      });
-    }
+    // --- НОГИ (Бедро -> Колено -> Голень -> Ступня) ---
+    [-0.45, 0.45].forEach(side => {
+      // Бедро (свисает вниз)
+      let thigh = M4.trans(root, side, -0.6, 0);
+      drawPart(cylinder, M4.scale(thigh, 0.15, 0.3, 0.15), cfg.color, skinType);
+      
+      // Колено
+      let knee = M4.trans(root, side, -0.9, 0);
+      drawPart(sphere, M4.scale(knee, 0.16, 0.16, 0.16), cfg.color, skinType);
+      
+      // Голень (свисает вниз)
+      let shin = M4.trans(root, side, -1.1, 0);
+      drawPart(cylinder, M4.scale(shin, 0.1, 0.2, 0.1), cfg.color, skinType);
+      
+      // Ступня
+      let foot = M4.trans(root, side, -1.3, 0.1);
+      drawPart(sphere, M4.scale(foot, 0.15, 0.1, 0.25), cfg.color, skinType);
+    });
 
-    // РУКИ С ЛОКТЯМИ
-    if (cfg.arms === "normal") {
-      [-1, 1].forEach(side => {
-        let shoulder = M4.trans(root, side * 0.95, 0.1, 0);
-        shoulder = M4.rotZ(shoulder, side * 0.5);
-        // Плечо
-        drawPart(cylinder, M4.scale(shoulder, 0.12, 0.3, 0.12), cfg.color, skinType);
-        // Локоть + кисть
-        let hand = M4.trans(shoulder, 0, -0.35, 0);
-        drawPart(sphere, M4.scale(hand, 0.15, 0.15, 0.15), cfg.color, skinType);
-      });
-    }
+    // --- РУКИ (Плечо -> Локоть -> Предплечье -> Кисть) ---
+    [-1, 1].forEach(side => {
+      // Плечо (выпирает вбок)
+      let shoulder = M4.trans(root, side * 0.95, 0.2, 0);
+      drawPart(sphere, M4.scale(shoulder, 0.2, 0.2, 0.2), cfg.color, skinType);
 
-    // ГЛАЗА
+      // Рука (свисает вниз, чуть согнута)
+      let arm = M4.trans(root, side * 1.1, -0.1, 0);
+      arm = M4.rotZ(arm, side * 0.2);
+      drawPart(cylinder, M4.scale(arm, 0.12, 0.3, 0.12), cfg.color, skinType);
+
+      // Локоть
+      let elbow = M4.trans(root, side * 1.15, -0.4, 0);
+      drawPart(sphere, M4.scale(elbow, 0.13, 0.13, 0.13), cfg.color, skinType);
+
+      // Предплечье
+      let forearm = M4.trans(root, side * 1.15, -0.6, 0.05);
+      forearm = M4.rotX(forearm, -0.3);
+      drawPart(cylinder, M4.scale(forearm, 0.1, 0.2, 0.1), cfg.color, skinType);
+
+      // Кисть / Кулак
+      let hand = M4.trans(root, side * 1.15, -0.8, 0.1);
+      drawPart(sphere, M4.scale(hand, 0.14, 0.14, 0.14), cfg.color, skinType);
+    });
+
+    // --- ЛИЦО (Глаза, Рот, Усы, Борода) ---
+    let faceZ = 0.85; // Выносим лицо вперед
+
+    // Глаза
     if (cfg.eyes === "human") {
-      [-0.3, 0.3].forEach(ex => {
-        drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.85), 0.2, 0.2, 0.1), cfg.eyeColor);
-        drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.92), 0.1, 0.1, 0.05), "#000");
+      [-0.25, 0.25].forEach(ex => {
+        drawPart(sphere, M4.scale(M4.trans(root, ex, 0.3, faceZ), 0.15, 0.15, 0.1), cfg.eyeColor);
+        drawPart(sphere, M4.scale(M4.trans(root, ex, 0.3, faceZ + 0.05), 0.07, 0.07, 0.05), "#000");
       });
     } else if (cfg.eyes === "vampire") {
-      [-0.3, 0.3].forEach(ex => {
-        drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.85), 0.15, 0.25, 0.1), "#ff0000");
-        drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.92), 0.05, 0.15, 0.05), "#000");
+      [-0.25, 0.25].forEach(ex => {
+        drawPart(sphere, M4.scale(M4.trans(root, ex, 0.3, faceZ), 0.12, 0.2, 0.1), "#ff0000");
+        drawPart(sphere, M4.scale(M4.trans(root, ex, 0.3, faceZ + 0.05), 0.05, 0.12, 0.05), "#000");
       });
     } else if (cfg.eyes === "five") {
-      [[-0.4, 0.3], [0.4, 0.3], [-0.2, 0.1], [0.2, 0.1], [0, 0.5]].forEach(([ex, ey]) => {
-        drawPart(sphere, M4.scale(M4.trans(root, ex, ey, 0.9), 0.1, 0.1, 0.05), cfg.eyeColor);
+      [[-0.4, 0.4], [0.4, 0.4], [-0.2, 0.1], [0.2, 0.1], [0, 0.5]].forEach(([ex, ey]) => {
+        drawPart(sphere, M4.scale(M4.trans(root, ex, ey, faceZ), 0.08, 0.08, 0.05), cfg.eyeColor);
       });
     }
 
-    // РОГА
-    if (cfg.horns === "imp") {
-      [-0.45, 0.45].forEach(hx => {
-        let hm = M4.trans(root, hx, 0.8, 0);
-        hm = M4.mul(hm, [1,0,0,0, 0,0.9,-0.1,0, 0,0.1,0.9,0, 0,0,0,1]);
-        drawPart(cone, M4.scale(hm, 0.16, 0.4, 0.16), "#fde047");
-      });
-    }
+    // Рот
+    drawPart(sphere, M4.scale(M4.trans(root, 0, -0.1, faceZ + 0.05), 0.2, 0.05, 0.05), "#000000");
 
-    // БОРОДА
-    if (cfg.beard === "long") {
-      drawPart(cone, M4.scale(M4.trans(root, 0, -0.6, 0.7), 0.3, 0.6, 0.2), "#ffffff");
-    }
-
-    // ПРИЧЕСКА (Ирокез)
-    if (cfg.hair === "mohawk") {
-      for (let i = -0.3; i <= 0.3; i += 0.2) {
-        drawPart(cone, M4.scale(M4.trans(root, 0, 1.0, i), 0.1, 0.2, 0.1), cfg.color);
-      }
-    }
-
-    // УСЫ
+    // Усы
     if (cfg.beard === "mustache") {
-      drawPart(cylinder, M4.scale(M4.trans(root, 0, -0.1, 0.9), 0.2, 0.02, 0.05), "#ffffff");
+      let mx = M4.trans(root, 0, -0.05, faceZ + 0.1);
+      drawPart(cylinder, M4.mul(M4.scale(mx, 0.2, 0.02, 0.02), M4.rotZ(M4.ident(), Math.PI/2)), "#fff");
+    }
+
+    // Борода (свисает с подбородка)
+    if (cfg.beard === "long") {
+      let beard = M4.trans(root, 0, -0.4, faceZ - 0.05);
+      drawPart(cone, M4.mul(M4.scale(beard, 0.25, 0.4, 0.15), M4.rotX(M4.ident(), 0.2)), "#fff");
+    }
+
+    // --- РОГА ---
+    if (cfg.horns === "imp") {
+      [-0.4, 0.4].forEach(hx => {
+        let hm = M4.trans(root, hx, 0.85, 0.1);
+        hm = M4.rotZ(hm, -hx * 0.5);
+        drawPart(cone, M4.scale(hm, 0.12, 0.3, 0.12), "#fde047");
+      });
+    }
+
+    // --- ПРИЧЕСКА ---
+    if (cfg.hair === "mohawk") {
+      for (let i = -0.2; i <= 0.2; i += 0.15) {
+        let spike = M4.trans(root, 0, 1.0, i);
+        drawPart(cone, M4.scale(spike, 0.08, 0.15, 0.08), cfg.color);
+      }
     }
   }
 
@@ -257,7 +266,7 @@ console.log("GAME 3D - ADVANCED EDITOR");
     
     const aspect = canvas.width / canvas.height;
     gl.uniformMatrix4fv(loc.uProj, false, M4.persp(1.05, aspect, 0.1, 100));
-    gl.uniformMatrix4fv(loc.uView, false, M4.mul(M4.trans(M4.ident(),0,0,-4.2), M4.rotY(M4.ident(), rotY)));
+    gl.uniformMatrix4fv(loc.uView, false, M4.mul(M4.trans(M4.ident(),0,0,-4.5), M4.rotY(M4.ident(), rotY)));
     
     renderMonster(M4.ident(), cfg, now/1000);
     requestAnimationFrame(loop);
