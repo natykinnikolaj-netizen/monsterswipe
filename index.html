@@ -3,17 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>MonsterSwipe 3D - Borderlands Style</title>
+  <title>MonsterSwipe 3D</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: radial-gradient(circle at 50% 30%, #2b3595 0%, #121642 70%, #090b24 100%); color: #fff; }
     
-    /* Делаем цвета более контрастными (эффект комикса) */
-    #gl-canvas { 
-      position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; touch-action: none;
-      filter: contrast(1.1) saturate(1.2); 
-    }
+    #gl-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; touch-action: none; filter: contrast(1.1) saturate(1.2); }
     
     .screen { position: fixed; inset: 0; z-index: 10; display: none; flex-direction: column; justify-content: space-between; padding: 14px; pointer-events: none; }
     .screen.active { display: flex; }
@@ -94,6 +90,73 @@
     </div>
   </div>
 
+  <!-- БРОНЕБОЙНЫЙ СКРИПТ: РАБОТАЕТ ДАЖЕ ЕСЛИ 3D УПАЛО -->
+  <script>
+    (function() {
+      const state = JSON.parse(localStorage.getItem("monsterswipe_v1")) || {
+        created: false, name: "", stars: 50, level: 1,
+        monster: { color: "#ff5964", horns: "imp", eyeColor: "#fde047" }
+      };
+      function save() { localStorage.setItem("monsterswipe_v1", JSON.stringify(state)); }
+
+      const screens = {
+        welcome: document.getElementById("screen-welcome"),
+        lobby: document.getElementById("screen-lobby"),
+        editor: document.getElementById("screen-editor"),
+        shop: document.getElementById("screen-shop")
+      };
+      
+      window.showScreen = function(name) {
+        Object.keys(screens).forEach(k => screens[k].classList.toggle("active", k === name));
+        if (name === "lobby") {
+          document.getElementById("lobby-name").textContent = state.name || "Монстр";
+          document.getElementById("lobby-level").textContent = state.level;
+          document.getElementById("lobby-stars").textContent = state.stars;
+        }
+        if (name === "editor") {
+          document.getElementById("editor-name").textContent = state.name;
+          document.querySelectorAll("[data-horn]").forEach(btn => {
+            btn.classList.toggle("selected", btn.dataset.horn === state.monster.horns);
+          });
+          const cp = document.getElementById("color-picker");
+          cp.innerHTML = "";
+          ["#ff5964", "#38bdf8", "#4ade80", "#c084fc", "#fbbf24"].forEach(c => {
+            const btn = document.createElement("div");
+            btn.style.cssText = `width:30px;height:30px;border-radius:50%;border:2px solid #000;background:${c};cursor:pointer;${state.monster.color === c ? 'transform:scale(1.2); border-color:#fff;' : ''}`;
+            btn.onclick = () => { state.monster.color = c; save(); window.showScreen("editor"); };
+            cp.appendChild(btn);
+          });
+        }
+      };
+
+      document.getElementById("btn-start-create").addEventListener("click", () => {
+        const val = document.getElementById("input-monster-name").value.trim();
+        if (!val) { document.getElementById("input-monster-name").style.borderColor = "#ff5e6c"; return; }
+        state.name = val; state.created = true; save();
+        window.showScreen("lobby");
+      });
+
+      document.getElementById("btn-open-editor").addEventListener("click", () => window.showScreen("editor"));
+      document.getElementById("btn-open-shop").addEventListener("click", () => window.showScreen("shop"));
+      document.getElementById("btn-close-shop").addEventListener("click", () => window.showScreen("lobby"));
+      document.getElementById("btn-save-editor").addEventListener("click", () => { save(); window.showScreen("lobby"); });
+      
+      document.querySelectorAll("[data-horn]").forEach(btn => {
+        btn.addEventListener("click", () => { state.monster.horns = btn.dataset.horn; save(); window.showScreen("editor"); });
+      });
+
+      document.getElementById("btn-open-battle").addEventListener("click", () => {
+        alert("Бой скоро появится!");
+      });
+
+      if (state.created) window.showScreen("lobby");
+      else window.showScreen("welcome");
+      
+      window.currentMonsterState = state;
+    })();
+  </script>
+  
+  <!-- СКРИПТ 3D (если упадет, меню продолжит работать) -->
   <script src="game.js"></script>
 </body>
 </html>
