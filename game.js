@@ -1,10 +1,10 @@
-console.log("!!! TEST VERSION - HARDCODED COLORS !!!");
+console.log("FINAL FIX - Vertex Colors");
 (function () {
   "use strict";
 
   const canvas = document.getElementById("gl-canvas");
   const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
-  if (!gl) { console.error("WebGL not supported"); return; }
+  if (!gl) return;
 
   function resize() {
     canvas.width = window.innerWidth;
@@ -14,20 +14,22 @@ console.log("!!! TEST VERSION - HARDCODED COLORS !!!");
   window.addEventListener("resize", resize);
   resize();
 
-  // Максимально простой шейдер без теней
   const VS = `
     attribute vec3 aPos;
+    attribute vec3 aColor; // Передаем цвет через атрибут вершины!
     uniform mat4 uProj, uView, uModel;
+    varying vec3 vColor;
     void main() {
+      vColor = aColor;
       gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
     }
   `;
 
   const FS = `
     precision highp float;
-    uniform vec3 uColor;
+    varying vec3 vColor;
     void main() {
-      gl_FragColor = vec4(uColor, 1.0);
+      gl_FragColor = vec4(vColor, 1.0);
     }
   `;
 
@@ -45,10 +47,10 @@ console.log("!!! TEST VERSION - HARDCODED COLORS !!!");
   gl.linkProgram(prog); gl.useProgram(prog);
   
   loc.aPos = gl.getAttribLocation(prog, "aPos");
+  loc.aColor = gl.getAttribLocation(prog, "aColor");
   loc.uProj = gl.getUniformLocation(prog, "uProj");
   loc.uView = gl.getUniformLocation(prog, "uView");
   loc.uModel = gl.getUniformLocation(prog, "uModel");
-  loc.uColor = gl.getUniformLocation(prog, "uColor");
   
   gl.enable(gl.DEPTH_TEST);
 
@@ -61,26 +63,33 @@ console.log("!!! TEST VERSION - HARDCODED COLORS !!!");
     rotY(m,a) { const c=Math.cos(a),s=Math.sin(a); return M4.mul(m,[c,0,-s,0,0,1,0,0,s,0,c,0,0,0,0,1]); }
   };
 
-  function hexToRgb(hex) { const v = parseInt(hex.replace("#", ""), 16); return [((v>>16)&255)/255, ((v>>8)&255)/255, (v&255)/255]; }
-  
-  function uploadMesh(pos, idx) {
-    const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
-    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
-    return { vb, ib, count: idx.length };
-  }
   function createSphere(lat, lon) {
-    const p=[], i=[];
-    for(let y=0;y<=lat;y++){ const phi=(y/lat)*Math.PI; for(let x=0;x<=lon;x++){ const theta=(x/lon)*Math.PI*2; p.push(Math.cos(theta)*Math.sin(phi), Math.cos(phi), Math.sin(theta)*Math.sin(phi)); } }
+    const p=[], c=[], i=[];
+    // Зашиваем ЗЕЛЕНЫЙ цвет прямо в вершины
+    for(let y=0;y<=lat;y++){ 
+      const phi=(y/lat)*Math.PI; 
+      for(let x=0;x<=lon;x++){ 
+        const theta=(x/lon)*Math.PI*2; 
+        p.push(Math.cos(theta)*Math.sin(phi), Math.cos(phi), Math.sin(theta)*Math.sin(phi)); 
+        c.push(0.0, 1.0, 0.0); // Ярко-зеленый RGB
+      } 
+    }
     for(let y=0;y<lat;y++) for(let x=0;x<lon;x++){ const a=y*(lon+1)+x, b=a+lon+1; i.push(a,b,a+1, b,b+1,a+1); }
-    return uploadMesh(p,i);
+    
+    const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(p), gl.STATIC_DRAW);
+    const cb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, cb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(c), gl.STATIC_DRAW);
+    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(i), gl.STATIC_DRAW);
+    
+    return { vb, cb, ib, count: i.length };
   }
   sphere = createSphere(20, 26);
 
-  function draw(mesh, model, color) {
+  function draw(mesh, model) {
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vb); gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.cb); gl.enableVertexAttribArray(loc.aColor); gl.vertexAttribPointer(loc.aColor, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ib);
+    
     gl.uniformMatrix4fv(loc.uModel, false, model);
-    gl.uniform3fv(loc.uColor, hexToRgb(color)); // Передаем ЦВЕТ
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
   }
 
@@ -91,8 +100,6 @@ console.log("!!! TEST VERSION - HARDCODED COLORS !!!");
 
   let last = performance.now();
   function loop(now) {
-    const dt = (now - last)/1000; last = now;
-    
     gl.clearColor(0.05, 0.07, 0.18, 1); 
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     
@@ -100,9 +107,8 @@ console.log("!!! TEST VERSION - HARDCODED COLORS !!!");
     gl.uniformMatrix4fv(loc.uProj, false, M4.persp(1.05, aspect, 0.1, 100));
     gl.uniformMatrix4fv(loc.uView, false, M4.mul(M4.trans(M4.ident(),0,0,-4.2), M4.rotY(M4.ident(), rotY)));
 
-    // ЖЕСТКО ЗАДАЕМ ЗЕЛЕНЫЙ ЦВЕТ
     let root = M4.trans(M4.ident(), 0, Math.sin(now/1000*3)*0.05, 0); 
-    draw(sphere, M4.scale(root, 1, 1, 0.92), "#00FF00"); // ЯРКО-ЗЕЛЕНЫЙ
+    draw(sphere, M4.scale(root, 1, 1, 0.92)); 
 
     requestAnimationFrame(loop);
   }
