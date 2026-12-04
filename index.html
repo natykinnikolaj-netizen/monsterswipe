@@ -3,13 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>MonsterSwipe 3D</title>
+  <title>MonsterSwipe 3D - Borderlands Style</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: radial-gradient(circle at 50% 30%, #2b3595 0%, #121642 70%, #090b24 100%); color: #fff; }
     
-    #gl-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; touch-action: none; filter: contrast(1.1) saturate(1.2); }
+    /* МАГИЯ BORDERLANDS: Контраст + Черная тень для обводки */
+    #gl-canvas { 
+      position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; touch-action: none;
+      filter: contrast(1.15) saturate(1.2) drop-shadow(2px 2px 0px #000) drop-shadow(-2px -2px 0px #000); 
+    }
     
     .screen { position: fixed; inset: 0; z-index: 10; display: none; flex-direction: column; justify-content: space-between; padding: 14px; pointer-events: none; }
     .screen.active { display: flex; }
@@ -90,7 +94,6 @@
     </div>
   </div>
 
-  <!-- БРОНЕБОЙНЫЙ СКРИПТ: РАБОТАЕТ ДАЖЕ ЕСЛИ 3D УПАЛО -->
   <script>
     (function() {
       const state = JSON.parse(localStorage.getItem("monsterswipe_v1")) || {
@@ -145,10 +148,6 @@
         btn.addEventListener("click", () => { state.monster.horns = btn.dataset.horn; save(); window.showScreen("editor"); });
       });
 
-      document.getElementById("btn-open-battle").addEventListener("click", () => {
-        alert("Бой скоро появится!");
-      });
-
       if (state.created) window.showScreen("lobby");
       else window.showScreen("welcome");
       
@@ -156,7 +155,6 @@
     })();
   </script>
   
-  <!-- СКРИПТ 3D (если упадет, меню продолжит работать) -->
   <script src="game.js?v=100"></script>
 </body>
 </html>
