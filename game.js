@@ -1,10 +1,17 @@
-console.log("NO OUTLINE TEST - COLOR ONLY");
+console.log("GAME BORDERLANDS - SAFE MODE");
 (function () {
   "use strict";
 
-  const state = window.currentMonsterState || {
+  // Принудительно ставим красный цвет, чтобы монстр не был желтым
+  const defaultState = {
     monster: { color: "#ff5964", horns: "imp", eyeColor: "#fde047" }
   };
+  const state = window.currentMonsterState || defaultState;
+  
+  // Если по какой-то причине цвет не загрузился, ставим красный
+  if (!state.monster.color || state.monster.color === "#000000") {
+    state.monster.color = "#ff5964";
+  }
 
   const canvas = document.getElementById("gl-canvas");
   const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
@@ -29,6 +36,7 @@ console.log("NO OUTLINE TEST - COLOR ONLY");
     }
   `;
 
+  // Возвращаем toon-освещение для объема
   const FS = `
     precision highp float;
     varying vec3 vNorm;
@@ -102,7 +110,6 @@ console.log("NO OUTLINE TEST - COLOR ONLY");
   }
   sphere = createSphere(20, 26); cone = createCone(18);
 
-  // УПРОЩЕННАЯ ФУНКЦИЯ БЕЗ ОБВОДКИ
   function drawPart(mesh, model, colorHex) {
     const rgb = hexToRgb(colorHex);
 
@@ -124,16 +131,13 @@ console.log("NO OUTLINE TEST - COLOR ONLY");
   function renderMonster(base, cfg, t) {
     let root = M4.trans(base, 0, Math.sin(t*3)*0.05, 0); 
     
-    // Рисуем тело
     drawPart(sphere, M4.scale(root, 1, 1, 0.92), cfg.color);
     
-    // Рисуем глаза
     [-0.3, 0.3].forEach(ex => {
       drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.85), 0.2, 0.2, 0.1), cfg.eyeColor);
       drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.92), 0.1, 0.1, 0.05), "#0b0e1a");
     });
     
-    // Рисуем рога
     if (cfg.horns === "imp") {
       [-0.45, 0.45].forEach(hx => {
         let hm = M4.trans(root, hx, 0.8, 0);
