@@ -70,7 +70,9 @@
 
   function showScreen(name) {
     currentScreen = name;
-    Object.keys(screens).forEach(k => screens[k].classList.toggle("active", k === name));
+    Object.keys(screens).forEach(k => {
+      if (screens[k]) screens[k].classList.toggle("active", k === name);
+    });
     if (name === "lobby") updateLobbyUI();
     if (name === "editor") syncEditorButtons();
   }
@@ -87,11 +89,25 @@
     btn.addEventListener("click", () => closeModal(btn.getAttribute("data-close")));
   });
 
-  // --- WEBGL ---
+  // --- WEBGL (с защитой) ---
   const canvas = document.getElementById("gl-canvas");
-  const gl = canvas.getContext("webgl", { antialias: true });
+  let gl = null;
+  try {
+    gl = canvas.getContext("webgl", { antialias: true }) ||
+         canvas.getContext("experimental-webgl", { antialias: true });
+  } catch (e) {
+    gl = null;
+  }
+
+  if (!gl) {
+    console.error("WebGL не поддерживается — 3D отключено, UI работает.");
+    const fb = document.getElementById("gl-fallback");
+    if (fb) fb.style.display = "flex";
+    // канвас не трогаем, но и не падаем
+  }
 
   function resizeCanvas() {
+    if (!gl) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.floor(window.innerWidth * dpr);
     canvas.height = Math.floor(window.innerHeight * dpr);
@@ -100,7 +116,7 @@
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
 
-  // Упрощенный шейдер (без процедурных текстур, чтобы не было багов компиляции)
+  // Шейдеры
   const VS = `
     attribute vec3 aPos;
     attribute vec3 aNorm;
@@ -123,25 +139,19 @@
     uniform int uIsOutline;
     void main() {
       if (uIsOutline == 1) {
-        gl_FragColor = vec4(0.04, 0.05, 0.10, 1.0); // Черная обводка
+        gl_FragColor = vec4(0.04, 0.05, 0.10, 1.0);
         return;
       }
-      
-      // Базовое освещение (Toon)
       vec3 n = normalize(vNorm);
       vec3 lightDir = normalize(vec3(0.45, 0.85, 0.75));
       float ndotl = dot(n, lightDir);
-      
       float shade = 1.0;
       if (ndotl < -0.15) shade = 0.65;
       else if (ndotl < 0.35) shade = 0.85;
       else shade = 1.05;
-
-      // Рим-лайт (подсветка краев)
       vec3 viewDir = normalize(vec3(0.0, 0.0, 1.0));
       float rim = 1.0 - max(dot(n, viewDir), 0.0);
       float rimBoost = smoothstep(0.6, 0.95, rim) * 0.2;
-
       vec3 col = uColor * shade + vec3(rimBoost);
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }
@@ -156,26 +166,35 @@
     }
     return s;
   }
-  const prog = gl.createProgram();
-  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS));
-  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS));
-  gl.linkProgram(prog);
-  
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    console.error("Program link error:", gl.getProgramInfoLog(prog));
-  }
-  gl.useProgram(prog);
 
-  const loc = {
-    aPos: gl.getAttribLocation(prog, "aPos"),
-    aNorm: gl.getAttribLocation(prog, "aNorm"),
-    uProj: gl.getUniformLocation(prog, "uProj"),
-    uView: gl.getUniformLocation(prog, "uView"),
-    uModel: gl.getUniformLocation(prog, "uModel"),
-    uColor: gl.getUniformLocation(prog, "uColor"),
-    uOutline: gl.getUniformLocation(prog, "uOutline"),
-    uIsOutline: gl.getUniformLocation(prog, "uIsOutline")
-  };
+  let prog = null;
+  const loc = {};
+  let sphereMesh = null;
+  let coneMesh = null;
+
+  if (gl) {
+    prog = gl.createProgram();
+    gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS));
+    gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      console.error("Program link error:", gl.getProgramInfoLog(prog));
+    }
+    gl.useProgram(prog);
+
+    loc.aPos = gl.getAttribLocation(prog, "aPos");
+    loc.aNorm = gl.getAttribLocation(prog, "aNorm");
+    loc.uProj = gl.getUniformLocation(prog, "uProj");
+    loc.uView = gl.getUniformLocation(prog, "uView");
+    loc.uModel = gl.getUniformLocation(prog, "uModel");
+    loc.uColor = gl.getUniformLocation(prog, "uColor");
+    loc.uOutline = gl.getUniformLocation(prog, "uOutline");
+    loc.uIsOutline = gl.getUniformLocation(prog, "uIsOutline");
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+  }
 
   const M4 = {
     ident() { return [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]; },
@@ -254,12 +273,15 @@
     return uploadMesh(pos, norm, idx);
   }
 
-  const sphereMesh = createSphere(20, 26);
-  const coneMesh = createCone(18);
+  if (gl) {
+    sphereMesh = createSphere(20, 26);
+    coneMesh = createCone(18);
+  }
 
   function drawPart(mesh, modelMat, colorHex, outlineSize = 0.045) {
+    if (!gl || !mesh) return;
     const rgb = Array.isArray(colorHex) ? colorHex : hexToRgb(colorHex);
-    
+
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vb);
     gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
     gl.enableVertexAttribArray(loc.aPos);
@@ -269,11 +291,8 @@
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ib);
 
     gl.uniformMatrix4fv(loc.uModel, false, modelMat);
-    
-    // ВАЖНО: Передаем цвет только для основного прохода
     if (loc.uColor) gl.uniform3fv(loc.uColor, rgb);
 
-    // 1. Рисуем обводку (черным)
     if (outlineSize > 0) {
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.FRONT);
@@ -282,10 +301,9 @@
       gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
     }
 
-    // 2. Рисуем цветной меш
     gl.cullFace(gl.BACK);
     gl.uniform1f(loc.uOutline, 0.0);
-    gl.uniform1i(loc.uIsOutline, 0); // Выключаем обводку
+    gl.uniform1i(loc.uIsOutline, 0);
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
   }
 
@@ -306,6 +324,7 @@
   }
 
   function renderMonster(baseMat, cfg, time) {
+    if (!gl) return;
     const bodyCol = cfg.bodyColor;
 
     let bx = 1.0, by = 1.0, bz = 0.92;
@@ -323,10 +342,8 @@
     root = M4.rotZ(root, tiltZ);
     root = M4.rotY(root, headYaw);
 
-    // Туловище
     drawPart(sphereMesh, M4.scale(root, bx, by, bz), bodyCol, 0.045);
 
-    // Ноги
     const legY = -by * 0.86;
     if (cfg.legs === "normal") {
       [-0.44, 0.44].forEach((lx, i) => {
@@ -366,7 +383,6 @@
       });
     }
 
-    // Руки
     [-1, 1].forEach(side => {
       let armAngleZ = side * 0.45 + Math.sin(time * 3.2) * 0.1;
       let armAngleX = 0.25;
@@ -396,7 +412,6 @@
       }
     });
 
-    // Глаза
     const eyeLayouts = {
       1: [[0, 0.24, 0.94, 0.25]],
       2: [[-0.28, 0.22, 0.9, 0.19], [0.28, 0.22, 0.9, 0.19]],
@@ -411,7 +426,6 @@
       drawPart(sphereMesh, M4.scale(pm, er * 0.46, er * 0.52, er * 0.35), "#0b0e1a", 0);
     });
 
-    // Рога
     if (cfg.horns === "imp") {
       [-0.45, 0.45].forEach(hx => {
         let hm = M4.trans(root, hx * bx, by * 0.86, 0.05);
@@ -432,7 +446,6 @@
       });
     }
 
-    // Рот
     const mouthZ = bz * 0.94;
     if (cfg.mouth === 0) {
       drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.18 * by, mouthZ), 0.34, 0.1, 0.12), "#2a0814", 0.025);
@@ -451,7 +464,6 @@
       drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.2 * by, mouthZ), 0.42, 0.16, 0.12), "#ffffff", 0.03);
     }
 
-    // Борода
     if (Number(cfg.beard) === 1) {
       [[0, -0.34, 0.92, 0.48, 0.24, 0.24], [0, -0.54, 0.88, 0.36, 0.24, 0.22], [0, -0.72, 0.82, 0.22, 0.22, 0.18]]
         .forEach(([x, y, z, sx, sy, sz]) => {
@@ -526,8 +538,11 @@
 
   function updateBattleHUD() {
     const left = Math.max(0, 3 - battle.mistakes);
-    document.getElementById("battle-p1-hearts").textContent = "❤️".repeat(left) + "🖤".repeat(battle.mistakes);
-    document.getElementById("battle-p2-hearts").textContent = "❤️".repeat(Math.max(0, 3 - Math.floor(battle.hits / Math.ceil(battle.targetHits / 3)))) + "🖤".repeat(Math.min(3, Math.floor(battle.hits / Math.ceil(battle.targetHits / 3))));
+    document.getElementById("battle-p1-hearts").textContent =
+      "❤️".repeat(left) + "🖤".repeat(battle.mistakes);
+    const enemyLost = Math.min(3, Math.floor(battle.hits / Math.max(1, Math.ceil(battle.targetHits / 3))));
+    document.getElementById("battle-p2-hearts").textContent =
+      "❤️".repeat(3 - enemyLost) + "🖤".repeat(enemyLost);
   }
 
   function startBattle(stakedItemId) {
@@ -536,6 +551,7 @@
     const skins = ["human", "fur", "scales", "feathers"];
     const legs = ["normal", "hooves", "chicken", "centaur"];
     const horns = ["none", "imp", "bull", "crown"];
+    const rnd = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
     battle.active = true;
     battle.mistakes = 0;
@@ -544,13 +560,13 @@
     battle.elapsed = 0;
     battle.stakedItemId = stakedItemId;
     battle.enemyCfg = {
-      body: bodies[Math.floor(Math.random() * bodies.length)],
-      skin: skins[Math.floor(Math.random() * skins.length)],
-      bodyColor: colors[Math.floor(Math.random() * colors.length)],
+      body: rnd(bodies),
+      skin: rnd(skins),
+      bodyColor: rnd(colors),
       eyeCount: 1 + Math.floor(Math.random() * 4),
       eyeColor: "#fde047",
-      horns: horns[Math.floor(Math.random() * horns.length)],
-      legs: legs[Math.floor(Math.random() * legs.length)],
+      horns: rnd(horns),
+      legs: rnd(legs),
       arms: Math.random() > 0.5 ? "hands" : "paws",
       mouth: Math.floor(Math.random() * 4),
       beard: Math.random() > 0.75 ? 1 : 0
@@ -569,4 +585,279 @@
     if (!battle.active) return;
     if (dir === battle.currentDir.code) {
       battle.hits++;
-     
+      hitFlashTimer = 0.15;
+      nextBattleArrow();
+      updateBattleHUD();
+      if (battle.hits >= battle.targetHits) endBattle(true);
+    } else {
+      battle.mistakes++;
+      updateBattleHUD();
+      if (battle.mistakes >= 3) endBattle(false);
+    }
+  }
+
+  function endBattle(win) {
+    battle.active = false;
+    let desc = "";
+
+    if (win) {
+      const xpGain = 25 + Math.floor(Math.random() * 20);
+      const starGain = 5 + Math.floor(Math.random() * 10);
+      state.xp += xpGain;
+      state.stars += starGain;
+      while (state.xp >= xpNeededForLevel(state.level)) {
+        state.xp -= xpNeededForLevel(state.level);
+        state.level++;
+      }
+      desc = "🏆 Победа!\n+" + xpGain + " XP, +" + starGain + " ⭐";
+      if (battle.stakedItemId) {
+        desc += "\nСтавка: предмет остаётся у тебя.";
+      }
+    } else {
+      state.xp = Math.max(0, state.xp - 10);
+      desc = "💀 Поражение.\n-10 XP";
+      if (battle.stakedItemId) {
+        state.inventory = state.inventory.filter(id => id !== battle.stakedItemId);
+        desc += "\nСтавка проиграна: предмет потерян.";
+      }
+    }
+
+    saveState();
+    document.getElementById("result-title").textContent = win ? "Победа!" : "Поражение";
+    document.getElementById("result-desc").textContent = desc;
+    openModal("modal-result");
+    updateLobbyUI();
+  }
+
+  // --- ЛОББИ / РЕДАКТОР / МАГАЗИН ---
+  function updateLobbyUI() {
+    const nameEl = document.getElementById("lobby-name");
+    const lvlEl = document.getElementById("lobby-level");
+    const starsEl = document.getElementById("lobby-stars");
+    const xpFill = document.getElementById("lobby-xp-fill");
+    const xpText = document.getElementById("lobby-xp-text");
+    const invCount = document.getElementById("inv-count");
+
+    if (nameEl) nameEl.textContent = state.name || "Монстр";
+    if (lvlEl) lvlEl.textContent = state.level;
+    if (starsEl) starsEl.textContent = state.stars;
+    const need = xpNeededForLevel(state.level);
+    if (xpFill) xpFill.style.width = Math.min(100, (state.xp / need) * 100) + "%";
+    if (xpText) xpText.textContent = state.xp + " / " + need + " XP";
+    if (invCount) invCount.textContent = state.inventory.length;
+  }
+
+  const EDITOR_OPTIONS = {
+    body: ["round", "pear", "titan"],
+    skin: ["human", "fur", "scales", "feathers"],
+    eyeCount: [1, 2, 3, 4],
+    horns: ["none", "imp", "bull", "crown"],
+    legs: ["normal", "hooves", "chicken", "centaur"],
+    arms: ["hands", "paws"],
+    mouth: [0, 1, 2, 3],
+    beard: [0, 1]
+  };
+  const BODY_COLORS = ["#ff5964", "#38bdf8", "#4ade80", "#c084fc", "#fbbf24", "#f97316"];
+  const EYE_COLORS = ["#fde047", "#f87171", "#a78bfa", "#34d399", "#ffffff"];
+
+  function buildEditorOptions() {
+    const map = {
+      "opt-body": { key: "body", values: EDITOR_OPTIONS.body },
+      "opt-skin": { key: "skin", values: EDITOR_OPTIONS.skin },
+      "opt-eye-count": { key: "eyeCount", values: EDITOR_OPTIONS.eyeCount },
+      "opt-horns": { key: "horns", values: EDITOR_OPTIONS.horns },
+      "opt-legs": { key: "legs", values: EDITOR_OPTIONS.legs },
+      "opt-arms": { key: "arms", values: EDITOR_OPTIONS.arms },
+      "opt-mouth": { key: "mouth", values: EDITOR_OPTIONS.mouth },
+      "opt-beard": { key: "beard", values: EDITOR_OPTIONS.beard }
+    };
+    Object.keys(map).forEach(containerId => {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      container.innerHTML = "";
+      const { key, values } = map[containerId];
+      values.forEach(val => {
+        const btn = document.createElement("button");
+        btn.className = "opt-btn";
+        btn.textContent = String(val);
+        btn.dataset.value = String(val);
+        btn.addEventListener("click", () => {
+          state.monster[key] = isNaN(Number(val)) ? val : Number(val);
+          saveState();
+          syncEditorButtons();
+        });
+        container.appendChild(btn);
+      });
+    });
+
+    const bodyColorContainer = document.getElementById("opt-body-color");
+    if (bodyColorContainer) {
+      bodyColorContainer.innerHTML = "";
+      BODY_COLORS.forEach(c => {
+        const dot = document.createElement("div");
+        dot.className = "color-dot";
+        dot.style.background = c;
+        dot.dataset.value = c;
+        dot.addEventListener("click", () => {
+          state.monster.bodyColor = c;
+          saveState();
+          syncEditorButtons();
+        });
+        bodyColorContainer.appendChild(dot);
+      });
+    }
+
+    const eyeColorContainer = document.getElementById("opt-eye-color");
+    if (eyeColorContainer) {
+      eyeColorContainer.innerHTML = "";
+      EYE_COLORS.forEach(c => {
+        const dot = document.createElement("div");
+        dot.className = "color-dot";
+        dot.style.background = c;
+        dot.dataset.value = c;
+        dot.addEventListener("click", () => {
+          state.monster.eyeColor = c;
+          saveState();
+          syncEditorButtons();
+        });
+        eyeColorContainer.appendChild(dot);
+      });
+    }
+  }
+
+  function syncEditorButtons() {
+    const label = document.getElementById("editor-name-label");
+    if (label) label.textContent = state.name || "Монстр";
+
+    const map = {
+      "opt-body": state.monster.body,
+      "opt-skin": state.monster.skin,
+      "opt-eye-count": state.monster.eyeCount,
+      "opt-horns": state.monster.horns,
+      "opt-legs": state.monster.legs,
+      "opt-arms": state.monster.arms,
+      "opt-mouth": state.monster.mouth,
+      "opt-beard": state.monster.beard
+    };
+    Object.keys(map).forEach(containerId => {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      Array.from(container.children).forEach(child => {
+        child.classList.toggle("selected", child.dataset.value === String(map[containerId]));
+      });
+    });
+
+    const bc = document.getElementById("opt-body-color");
+    if (bc) Array.from(bc.children).forEach(d =>
+      d.classList.toggle("selected", d.dataset.value === state.monster.bodyColor));
+    const ec = document.getElementById("opt-eye-color");
+    if (ec) Array.from(ec.children).forEach(d =>
+      d.classList.toggle("selected", d.dataset.value === state.monster.eyeColor));
+  }
+
+  function renderInventory() {
+    const list = document.getElementById("inventory-list");
+    if (!list) return;
+    list.innerHTML = "";
+    if (state.inventory.length === 0) {
+      list.innerHTML = "<div class='item-tag'>Пока пусто. Загляни в магазин.</div>";
+      return;
+    }
+    state.inventory.forEach(id => {
+      const item = ALL_ITEMS.find(i => i.id === id);
+      if (!item) return;
+      const card = document.createElement("div");
+      card.className = "item-card";
+      card.innerHTML =
+        "<div><div style='font-weight:800;'>" + item.name + "</div>" +
+        "<div class='item-tag'>" + item.slot + "</div></div>" +
+        "<div style='font-weight:800;color:#ffd426;'>⭐ " + item.cost + "</div>";
+      list.appendChild(card);
+    });
+  }
+
+  function renderShop() {
+    const list = document.getElementById("shop-list");
+    if (!list) return;
+    list.innerHTML = "";
+    ALL_ITEMS.filter(i => !i.free).forEach(item => {
+      const owned = state.inventory.includes(item.id);
+      const card = document.createElement("div");
+      card.className = "item-card";
+      card.innerHTML =
+        "<div><div style='font-weight:800;'>" + item.name + "</div>" +
+        "<div class='item-tag'>" + item.slot + "</div></div>" +
+        "<div style='font-weight:800;color:" + (owned ? "#52f25d" : "#ffd426") + ";'>" +
+        (owned ? "Куплено" : "⭐ " + item.cost) + "</div>";
+      if (!owned) {
+        card.addEventListener("click", () => {
+          if (state.stars >= item.cost) {
+            state.stars -= item.cost;
+            state.inventory.push(item.id);
+            saveState();
+            updateLobbyUI();
+            renderShop();
+          } else {
+            card.style.outline = "3px solid #ff5e6c";
+            setTimeout(() => { card.style.outline = ""; }, 400);
+          }
+        });
+      }
+      list.appendChild(card);
+    });
+  }
+
+  function renderStakeList() {
+    const list = document.getElementById("stake-list");
+    if (!list) return;
+    list.innerHTML = "";
+    const freeOption = document.createElement("div");
+    freeOption.className = "item-card";
+    freeOption.innerHTML = "<div style='font-weight:800;'>Опыт (без ставки)</div><div class='item-tag'>безопасно</div>";
+    freeOption.addEventListener("click", () => {
+      Array.from(list.children).forEach(c => c.classList.remove("selected"));
+      freeOption.classList.add("selected");
+      battle.stakedItemId = null;
+    });
+    list.appendChild(freeOption);
+
+    state.inventory.forEach(id => {
+      const item = ALL_ITEMS.find(i => i.id === id);
+      if (!item) return;
+      const card = document.createElement("div");
+      card.className = "item-card";
+      card.innerHTML =
+        "<div><div style='font-weight:800;'>" + item.name + "</div>" +
+        "<div class='item-tag'>" + item.slot + "</div></div>" +
+        "<div style='font-weight:800;color:#ff5e6c;'>ставка</div>";
+      card.addEventListener("click", () => {
+        Array.from(list.children).forEach(c => c.classList.remove("selected"));
+        card.classList.add("selected");
+        battle.stakedItemId = id;
+      });
+      list.appendChild(card);
+    });
+  }
+
+  // --- РЕНДЕР-ЦИКЛ ---
+  let lastTime = performance.now();
+  function renderLoop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    if (gesture67Timer > 0) gesture67Timer -= dt;
+    if (hitFlashTimer > 0) hitFlashTimer -= dt;
+    idleActionTimer -= dt;
+    if (idleActionTimer <= 0) pickRandomIdleAction();
+
+    if (gl) {
+      gl.clearColor(0.05, 0.07, 0.18, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      const aspect = canvas.width / canvas.height;
+      const proj = M4.persp(1.05, aspect, 0.1, 100);
+      let view = M4.trans(M4.ident(), 0, 0, -4.2);
+      view = M4.rotX(view, rotX);
+      view = M4.rotY(view, rotY);
+
+      gl.uniformMatrix4fv(loc.uProj, false,
