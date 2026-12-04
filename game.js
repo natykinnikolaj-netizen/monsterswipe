@@ -1,4 +1,4 @@
-console.log("COLOR FIX TEST");
+console.log("VERSION 99 - SPHERE TEST");
 (function () {
   "use strict";
 
@@ -14,12 +14,9 @@ console.log("COLOR FIX TEST");
   window.addEventListener("resize", resize);
   resize();
 
-  // Максимально простой шейдер. Цвет передается через uniform.
   const VS = `
     attribute vec3 aPos;
-    uniform mat4 uProj;
-    uniform mat4 uView;
-    uniform mat4 uModel;
+    uniform mat4 uProj, uView, uModel;
     void main() {
       gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
     }
@@ -27,7 +24,7 @@ console.log("COLOR FIX TEST");
 
   const FS = `
     precision highp float;
-    uniform vec4 uColor; // Передаем 4 компонента (RGBA) для надежности
+    uniform vec4 uColor; 
     void main() {
       gl_FragColor = uColor;
     }
@@ -53,15 +50,13 @@ console.log("COLOR FIX TEST");
   loc.uColor = gl.getUniformLocation(prog, "uColor");
   
   gl.enable(gl.DEPTH_TEST);
-  gl.enable(gl.CULL_FACE);
 
   const M4 = {
     ident() { return [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]; },
     persp(fov, asp, n, f) { const t = 1/Math.tan(fov/2), nf = 1/(n-f); return [t/asp,0,0,0, 0,t,0,0, 0,0,(f+n)*nf,-1, 0,0,2*f*n*nf,0]; },
     mul(a,b) { const o=new Array(16); for(let i=0;i<4;i++) for(let j=0;j<4;j++) o[j*4+i]=a[i]*b[j*4]+a[4+i]*b[j*4+1]+a[8+i]*b[j*4+2]+a[12+i]*b[j*4+3]; return o; },
     trans(m,x,y,z) { return M4.mul(m,[1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1]); },
-    scale(m,x,y,z) { return M4.mul(m,[x,0,0,0,0,y,0,0,0,0,z,0,0,0,0,1]); },
-    rotY(m,a) { const c=Math.cos(a),s=Math.sin(a); return M4.mul(m,[c,0,-s,0,0,1,0,0,s,0,c,0,0,0,0,1]); }
+    scale(m,x,y,z) { return M4.mul(m,[x,0,0,0,0,y,0,0,0,0,z,0,0,0,0,1]); }
   };
 
   function createSphere(lat, lon) {
@@ -81,29 +76,23 @@ console.log("COLOR FIX TEST");
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ib);
     
     gl.uniformMatrix4fv(loc.uModel, false, model);
-    gl.uniform4f(loc.uColor, r, g, b, 1.0); // Жестко задаем цвет здесь!
-    
+    gl.uniform4f(loc.uColor, r, g, b, 1.0); 
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
   }
 
-  let rotY = 0, pointerDown = false, lastX = 0;
-  canvas.addEventListener("pointerdown", e => { pointerDown = true; lastX = e.clientX; });
-  canvas.addEventListener("pointermove", e => { if(!pointerDown) return; rotY += (e.clientX - lastX) * 0.015; lastX = e.clientX; });
-  window.addEventListener("pointerup", () => pointerDown = false);
-
   let last = performance.now();
   function loop(now) {
-    gl.clearColor(0.05, 0.07, 0.18, 1); // Синий фон (не красный)
+    // ТЕПЕРЬ ФОН СИНИЙ (чтобы точно увидеть изменения)
+    gl.clearColor(0.05, 0.07, 0.18, 1); 
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     
     const aspect = canvas.width / canvas.height;
     gl.uniformMatrix4fv(loc.uProj, false, M4.persp(1.05, aspect, 0.1, 100));
-    gl.uniformMatrix4fv(loc.uView, false, M4.mul(M4.trans(M4.ident(),0,0,-4.2), M4.rotY(M4.ident(), rotY)));
+    gl.uniformMatrix4fv(loc.uView, false, M4.trans(M4.ident(),0,0,-4.2));
 
-    let root = M4.trans(M4.ident(), 0, Math.sin(now/1000*3)*0.05, 0); 
-    
-    // Рисуем КРАСНУЮ сферу (r=1, g=0.2, b=0.2)
-    drawPart(sphere, M4.scale(root, 1, 1, 0.92), 1.0, 0.2, 0.2);
+    let root = M4.trans(M4.ident(), 0, 0, 0); 
+    // Рисуем КРАСНУЮ сферу (1.0, 0.2, 0.2)
+    drawPart(sphere, M4.scale(root, 1, 1, 1), 1.0, 0.2, 0.2);
 
     requestAnimationFrame(loop);
   }
