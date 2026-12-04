@@ -1,4 +1,5 @@
-// MonsterSwipe 3D — исправленная версия (бой с ботом)
+// MonsterSwipe 3D — версия без обводки (цветной монстр)
+console.log("GAME.JS VERSION: 2026-12-04-no-outline");
 (function () {
   "use strict";
 
@@ -14,23 +15,12 @@
   ];
 
   const defaultState = {
-    created: false,
-    name: "",
-    level: 1,
-    xp: 0,
-    stars: 50,
+    created: false, name: "", level: 1, xp: 0, stars: 50,
     inventory: ["boots_rust", "cap_red"],
     monster: {
-      body: "round",
-      skin: "human",
-      bodyColor: "#ff5964",
-      eyeCount: 2,
-      eyeColor: "#fde047",
-      horns: "imp",
-      legs: "normal",
-      arms: "hands",
-      mouth: 0,
-      beard: 0
+      body: "round", skin: "human", bodyColor: "#ff5964",
+      eyeCount: 2, eyeColor: "#fde047", horns: "imp",
+      legs: "normal", arms: "hands", mouth: 0, beard: 0
     }
   };
 
@@ -39,27 +29,16 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        return {
-          ...defaultState,
-          ...parsed,
-          monster: { ...defaultState.monster, ...(parsed.monster || {}) }
-        };
+        return { ...defaultState, ...parsed, monster: { ...defaultState.monster, ...(parsed.monster || {}) } };
       }
     } catch (e) {}
     return JSON.parse(JSON.stringify(defaultState));
   }
 
   let state = loadState();
+  function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
+  function xpNeededForLevel(lvl) { return 100 + (lvl - 1) * 50; }
 
-  function saveState() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-  }
-
-  function xpNeededForLevel(lvl) {
-    return 100 + (lvl - 1) * 50;
-  }
-
-  // --- ЭКРАНЫ ---
   const screens = {
     welcome: document.getElementById("screen-welcome"),
     editor: document.getElementById("screen-editor"),
@@ -70,37 +49,27 @@
 
   function showScreen(name) {
     currentScreen = name;
-    Object.keys(screens).forEach(k => {
-      if (screens[k]) screens[k].classList.toggle("active", k === name);
-    });
+    Object.keys(screens).forEach(k => { if (screens[k]) screens[k].classList.toggle("active", k === name); });
     if (name === "lobby") updateLobbyUI();
     if (name === "editor") syncEditorButtons();
   }
 
-  function openModal(id) {
-    const el = document.getElementById(id);
-    if (el) el.classList.add("active");
-  }
-  function closeModal(id) {
-    const el = document.getElementById(id);
-    if (el) el.classList.remove("active");
-  }
+  function openModal(id) { const el = document.getElementById(id); if (el) el.classList.add("active"); }
+  function closeModal(id) { const el = document.getElementById(id); if (el) el.classList.remove("active"); }
   document.querySelectorAll("[data-close]").forEach(btn => {
     btn.addEventListener("click", () => closeModal(btn.getAttribute("data-close")));
   });
 
-  // --- WEBGL (с защитой) ---
+  // --- WEBGL ---
   const canvas = document.getElementById("gl-canvas");
   let gl = null;
   try {
     gl = canvas.getContext("webgl", { antialias: true, alpha: false }) ||
          canvas.getContext("experimental-webgl", { antialias: true, alpha: false });
-  } catch (e) {
-    gl = null;
-  }
+  } catch (e) { gl = null; }
 
   if (!gl) {
-    console.error("WebGL не поддерживается — 3D отключено, UI работает.");
+    console.error("WebGL не поддерживается");
     const fb = document.getElementById("gl-fallback");
     if (fb) fb.style.display = "flex";
   }
@@ -115,49 +84,33 @@
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
 
-  // Шейдеры
   const VS = `
     attribute vec3 aPos;
     attribute vec3 aNorm;
     uniform mat4 uProj;
     uniform mat4 uView;
     uniform mat4 uModel;
-    uniform float uOutline;
     varying vec3 vNorm;
     void main() {
-      vec3 pos = aPos + aNorm * uOutline;
       vNorm = mat3(uModel) * aNorm;
-      gl_Position = uProj * uView * uModel * vec4(pos, 1.0);
+      gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
     }
   `;
 
-  // ВАЖНО: без раннего return, чтобы uColor не оптимизировался
   const FS = `
     precision mediump float;
     varying vec3 vNorm;
     uniform vec3 uColor;
-    uniform int uIsOutline;
-
     void main() {
-      vec3 outlineColor = vec3(0.04, 0.05, 0.10);
-
       vec3 n = normalize(vNorm);
       vec3 lightDir = normalize(vec3(0.45, 0.85, 0.75));
       float ndotl = dot(n, lightDir);
-
       float shade = 1.0;
-      if (ndotl < -0.15) shade = 0.65;
-      else if (ndotl < 0.35) shade = 0.85;
+      if (ndotl < -0.15) shade = 0.60;
+      else if (ndotl < 0.35) shade = 0.82;
       else shade = 1.05;
-
-      vec3 viewDir = normalize(vec3(0.0, 0.0, 1.0));
-      float rim = 1.0 - max(dot(n, viewDir), 0.0);
-      float rimBoost = smoothstep(0.6, 0.95, rim) * 0.2;
-
-      vec3 litColor = uColor * shade + vec3(rimBoost);
-      vec3 finalColor = mix(litColor, outlineColor, float(uIsOutline));
-
-      gl_FragColor = vec4(clamp(finalColor, 0.0, 1.0), 1.0);
+      vec3 col = uColor * shade;
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }
   `;
 
@@ -165,25 +118,20 @@
     const s = gl.createShader(type);
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      console.error("Shader error:", gl.getShaderInfoLog(s));
-    }
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error("Shader error:", gl.getShaderInfoLog(s));
     return s;
   }
 
   let prog = null;
   const loc = {};
-  let sphereMesh = null;
-  let coneMesh = null;
+  let sphereMesh = null, coneMesh = null;
 
   if (gl) {
     prog = gl.createProgram();
     gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS));
     gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS));
     gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      console.error("Program link error:", gl.getProgramInfoLog(prog));
-    }
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) console.error("Program link error:", gl.getProgramInfoLog(prog));
     gl.useProgram(prog);
 
     loc.aPos = gl.getAttribLocation(prog, "aPos");
@@ -192,15 +140,8 @@
     loc.uView = gl.getUniformLocation(prog, "uView");
     loc.uModel = gl.getUniformLocation(prog, "uModel");
     loc.uColor = gl.getUniformLocation(prog, "uColor");
-    loc.uOutline = gl.getUniformLocation(prog, "uOutline");
-    loc.uIsOutline = gl.getUniformLocation(prog, "uIsOutline");
 
-    if (loc.uColor === null) {
-      console.warn("ВНИМАНИЕ: uniform 'uColor' не найден (оптимизирован?)");
-    }
-    if (loc.uIsOutline === null) {
-      console.warn("ВНИМАНИЕ: uniform 'uIsOutline' не найден");
-    }
+    console.log("DIAG: uColor loc =", loc.uColor);
 
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
@@ -215,11 +156,8 @@
     },
     mul(a, b) {
       const o = new Array(16);
-      for (let i = 0; i < 4; i++) {
-        for (let j = 0; j < 4; j++) {
-          o[j*4+i] = a[i]*b[j*4] + a[4+i]*b[j*4+1] + a[8+i]*b[j*4+2] + a[12+i]*b[j*4+3];
-        }
-      }
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++)
+        o[j*4+i] = a[i]*b[j*4] + a[4+i]*b[j*4+1] + a[8+i]*b[j*4+2] + a[12+i]*b[j*4+3];
       return o;
     },
     trans(m, x, y, z) { return M4.mul(m, [1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]); },
@@ -259,11 +197,9 @@
         pos.push(nx, ny, nz); norm.push(nx, ny, nz);
       }
     }
-    for (let y = 0; y < lat; y++) {
-      for (let x = 0; x < lon; x++) {
-        const a = y * (lon + 1) + x, b = a + lon + 1;
-        idx.push(a, b, a + 1, b, b + 1, a + 1);
-      }
+    for (let y = 0; y < lat; y++) for (let x = 0; x < lon; x++) {
+      const a = y * (lon + 1) + x, b = a + lon + 1;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
     }
     return uploadMesh(pos, norm, idx);
   }
@@ -284,12 +220,10 @@
     return uploadMesh(pos, norm, idx);
   }
 
-  if (gl) {
-    sphereMesh = createSphere(20, 26);
-    coneMesh = createCone(18);
-  }
+  if (gl) { sphereMesh = createSphere(20, 26); coneMesh = createCone(18); }
 
-  function drawPart(mesh, modelMat, colorHex, outlineSize = 0.045) {
+  // Один проход, без обводки
+  function drawPart(mesh, modelMat, colorHex) {
     if (!gl || !mesh) return;
     const rgb = Array.isArray(colorHex) ? colorHex : hexToRgb(colorHex);
 
@@ -302,31 +236,14 @@
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ib);
 
     gl.uniformMatrix4fv(loc.uModel, false, modelMat);
-    if (loc.uColor !== null) gl.uniform3fv(loc.uColor, rgb);
-
-    // 1. Обводка
-    if (outlineSize > 0) {
-      gl.enable(gl.CULL_FACE);
-      gl.cullFace(gl.FRONT);
-      gl.uniform1f(loc.uOutline, outlineSize);
-      gl.uniform1i(loc.uIsOutline, 1);
-      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
-    }
-
-    // 2. Цветной меш
-    gl.enable(gl.CULL_FACE);
-    gl.cullFace(gl.BACK);
-    gl.uniform1f(loc.uOutline, 0.0);
-    gl.uniform1i(loc.uIsOutline, 0);
+    gl.uniform3fv(loc.uColor, rgb);
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
   }
 
   // --- АНИМАЦИИ ---
-  let rotY = 0.25;
-  let rotX = 0.08;
+  let rotY = 0.25, rotX = 0.08;
   let gesture67Timer = 0;
-  let idleAction = "breathe";
-  let idleActionTimer = 2.5;
+  let idleAction = "breathe", idleActionTimer = 2.5;
   let hitFlashTimer = 0;
 
   function triggerGesture67() { gesture67Timer = 2.6; }
@@ -346,8 +263,7 @@
     if (cfg.body === "titan") { bx = 1.32; by = 1.12; bz = 1.08; }
 
     let bounceY = Math.sin(time * 3.0) * 0.05;
-    let tiltZ = 0;
-    let headYaw = 0;
+    let tiltZ = 0, headYaw = 0;
     if (idleAction === "jump") bounceY = Math.abs(Math.sin(time * 6.5)) * 0.32;
     else if (idleAction === "dance") { tiltZ = Math.sin(time * 7.0) * 0.18; bounceY = Math.abs(Math.cos(time * 7.0)) * 0.12; }
     else if (idleAction === "look") headYaw = Math.sin(time * 3.5) * 0.35;
@@ -356,51 +272,50 @@
     root = M4.rotZ(root, tiltZ);
     root = M4.rotY(root, headYaw);
 
-    drawPart(sphereMesh, M4.scale(root, bx, by, bz), bodyCol, 0.045);
+    drawPart(sphereMesh, M4.scale(root, bx, by, bz), bodyCol);
 
     const legY = -by * 0.86;
     if (cfg.legs === "normal") {
       [-0.44, 0.44].forEach((lx, i) => {
         const step = Math.sin(time * 4 + i * Math.PI) * 0.06;
         let lm = M4.trans(root, lx * bx, legY + step, 0.12);
-        drawPart(sphereMesh, M4.scale(lm, 0.28, 0.32, 0.36), bodyCol, 0.04);
+        drawPart(sphereMesh, M4.scale(lm, 0.28, 0.32, 0.36), bodyCol);
       });
     } else if (cfg.legs === "hooves") {
       [-0.44, 0.44].forEach((lx, i) => {
         const step = Math.sin(time * 4 + i * Math.PI) * 0.06;
         let leg = M4.trans(root, lx * bx, legY + 0.06 + step, 0.06);
-        drawPart(sphereMesh, M4.scale(leg, 0.2, 0.28, 0.2), bodyCol, 0.035);
+        drawPart(sphereMesh, M4.scale(leg, 0.2, 0.28, 0.2), bodyCol);
         let hoof = M4.trans(root, lx * bx, legY - 0.15 + step, 0.1);
-        drawPart(sphereMesh, M4.scale(hoof, 0.23, 0.14, 0.28), "#2b211e", 0.035);
+        drawPart(sphereMesh, M4.scale(hoof, 0.23, 0.14, 0.28), "#2b211e");
       });
     } else if (cfg.legs === "chicken") {
       [-0.42, 0.42].forEach((lx, i) => {
         const step = Math.sin(time * 5 + i * Math.PI) * 0.06;
         let shin = M4.trans(root, lx * bx, legY + 0.02 + step, 0.05);
-        drawPart(sphereMesh, M4.scale(shin, 0.08, 0.34, 0.08), "#f59e0b", 0.03);
+        drawPart(sphereMesh, M4.scale(shin, 0.08, 0.34, 0.08), "#f59e0b");
         [-0.12, 0, 0.12].forEach(ang => {
           let toe = M4.trans(root, lx * bx, legY - 0.22 + step, 0.16);
           toe = M4.rotY(toe, ang * 2.2);
-          drawPart(sphereMesh, M4.scale(toe, 0.06, 0.05, 0.22), "#f59e0b", 0.025);
+          drawPart(sphereMesh, M4.scale(toe, 0.06, 0.05, 0.22), "#f59e0b");
         });
       });
     } else if (cfg.legs === "centaur") {
       let cBody = M4.trans(root, 0, -0.35, -0.65);
-      drawPart(sphereMesh, M4.scale(cBody, 0.72, 0.56, 0.95), bodyCol, 0.04);
+      drawPart(sphereMesh, M4.scale(cBody, 0.72, 0.56, 0.95), bodyCol);
       const coords = [[-0.42, 0.22], [0.42, 0.22], [-0.42, -1.25], [0.42, -1.25]];
       coords.forEach(([lx, lz], i) => {
         const step = Math.sin(time * 5 + i * 1.4) * 0.06;
         let l = M4.trans(root, lx, -0.88 + step, lz);
-        drawPart(sphereMesh, M4.scale(l, 0.14, 0.42, 0.14), bodyCol, 0.03);
+        drawPart(sphereMesh, M4.scale(l, 0.14, 0.42, 0.14), bodyCol);
         let h = M4.trans(root, lx, -1.16 + step, lz + 0.04);
-        drawPart(sphereMesh, M4.scale(h, 0.16, 0.12, 0.2), "#1e1b18", 0.03);
+        drawPart(sphereMesh, M4.scale(h, 0.16, 0.12, 0.2), "#1e1b18");
       });
     }
 
     [-1, 1].forEach(side => {
       let armAngleZ = side * 0.45 + Math.sin(time * 3.2) * 0.1;
-      let armAngleX = 0.25;
-      let armLiftY = 0;
+      let armAngleX = 0.25, armLiftY = 0;
       if (gesture67Timer > 0) {
         const phase = Math.sin(time * 12.0 + (side === 1 ? Math.PI : 0));
         armAngleZ = side * 0.18;
@@ -415,13 +330,13 @@
       arm = M4.trans(arm, side * 0.32, -0.1, 0);
 
       if (cfg.arms === "hands") {
-        drawPart(sphereMesh, M4.scale(arm, 0.36, 0.22, 0.24), bodyCol, 0.04);
+        drawPart(sphereMesh, M4.scale(arm, 0.36, 0.22, 0.24), bodyCol);
       } else {
-        drawPart(sphereMesh, M4.scale(arm, 0.42, 0.26, 0.3), bodyCol, 0.04);
+        drawPart(sphereMesh, M4.scale(arm, 0.42, 0.26, 0.3), bodyCol);
         [-0.09, 0, 0.09].forEach(cz => {
           let claw = M4.trans(arm, side * 0.38, -0.04, cz);
           claw = M4.rotZ(claw, -side * 1.4);
-          drawPart(coneMesh, M4.scale(claw, 0.05, 0.14, 0.05), "#ffffff", 0.02);
+          drawPart(coneMesh, M4.scale(claw, 0.05, 0.14, 0.05), "#ffffff");
         });
       }
     });
@@ -435,58 +350,58 @@
     const eyes = eyeLayouts[cfg.eyeCount] || eyeLayouts[2];
     eyes.forEach(([ex, ey, ez, er]) => {
       let em = M4.trans(root, ex * bx * 0.88, ey * by, ez * bz);
-      drawPart(sphereMesh, M4.scale(em, er, er * 1.08, er * 0.65), cfg.eyeColor, 0.03);
+      drawPart(sphereMesh, M4.scale(em, er, er * 1.08, er * 0.65), cfg.eyeColor);
       let pm = M4.trans(root, ex * bx * 0.88, ey * by, (ez + er * 0.42) * bz);
-      drawPart(sphereMesh, M4.scale(pm, er * 0.46, er * 0.52, er * 0.35), "#0b0e1a", 0);
+      drawPart(sphereMesh, M4.scale(pm, er * 0.46, er * 0.52, er * 0.35), "#0b0e1a");
     });
 
     if (cfg.horns === "imp") {
       [-0.45, 0.45].forEach(hx => {
         let hm = M4.trans(root, hx * bx, by * 0.86, 0.05);
         hm = M4.rotZ(hm, -hx * 0.55);
-        drawPart(coneMesh, M4.scale(hm, 0.16, 0.38, 0.16), "#fde047", 0.035);
+        drawPart(coneMesh, M4.scale(hm, 0.16, 0.38, 0.16), "#fde047");
       });
     } else if (cfg.horns === "bull") {
       [-0.65, 0.65].forEach(hx => {
         let hm = M4.trans(root, hx * bx, by * 0.72, 0.1);
         hm = M4.rotZ(hm, -hx * 1.15);
-        drawPart(coneMesh, M4.scale(hm, 0.2, 0.46, 0.2), "#f8fafc", 0.035);
+        drawPart(coneMesh, M4.scale(hm, 0.2, 0.46, 0.2), "#f8fafc");
       });
     } else if (cfg.horns === "crown") {
       [-0.36, 0, 0.36].forEach((hx, idx) => {
         let hm = M4.trans(root, hx * bx, by * 0.95 + (idx === 1 ? 0.08 : 0), 0.12);
         hm = M4.rotZ(hm, -hx * 0.35);
-        drawPart(coneMesh, M4.scale(hm, 0.13, idx === 1 ? 0.36 : 0.28, 0.13), "#fbbf24", 0.035);
+        drawPart(coneMesh, M4.scale(hm, 0.13, idx === 1 ? 0.36 : 0.28, 0.13), "#fbbf24");
       });
     }
 
     const mouthZ = bz * 0.94;
     if (cfg.mouth === 0) {
-      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.18 * by, mouthZ), 0.34, 0.1, 0.12), "#2a0814", 0.025);
+      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.18 * by, mouthZ), 0.34, 0.1, 0.12), "#2a0814");
       [-0.18, 0.18].forEach(fx => {
         let f = M4.trans(root, fx, -0.23 * by, mouthZ + 0.04);
         f = M4.rotX(f, Math.PI);
-        drawPart(coneMesh, M4.scale(f, 0.06, 0.11, 0.06), "#ffffff", 0.02);
+        drawPart(coneMesh, M4.scale(f, 0.06, 0.11, 0.06), "#ffffff");
       });
     } else if (cfg.mouth === 1) {
       let m = M4.trans(root, 0.06, -0.18 * by, mouthZ);
       m = M4.rotZ(m, 0.22);
-      drawPart(sphereMesh, M4.scale(m, 0.38, 0.08, 0.1), "#1e1b4b", 0.025);
+      drawPart(sphereMesh, M4.scale(m, 0.38, 0.08, 0.1), "#1e1b4b");
     } else if (cfg.mouth === 2) {
-      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.2 * by, mouthZ), 0.18, 0.22, 0.14), "#2a0814", 0.03);
+      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.2 * by, mouthZ), 0.18, 0.22, 0.14), "#2a0814");
     } else {
-      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.2 * by, mouthZ), 0.42, 0.16, 0.12), "#ffffff", 0.03);
+      drawPart(sphereMesh, M4.scale(M4.trans(root, 0, -0.2 * by, mouthZ), 0.42, 0.16, 0.12), "#ffffff");
     }
 
     if (Number(cfg.beard) === 1) {
       [[0, -0.34, 0.92, 0.48, 0.24, 0.24], [0, -0.54, 0.88, 0.36, 0.24, 0.22], [0, -0.72, 0.82, 0.22, 0.22, 0.18]]
         .forEach(([x, y, z, sx, sy, sz]) => {
-          drawPart(sphereMesh, M4.scale(M4.trans(root, x, y * by, z * bz), sx, sy, sz), "#f1f5f9", 0.035);
+          drawPart(sphereMesh, M4.scale(M4.trans(root, x, y * by, z * bz), sx, sy, sz), "#f1f5f9");
         });
     }
   }
 
-  // --- УПРАВЛЕНИЕ СВАЙПАМИ ---
+  // --- СВАЙПЫ ---
   let pointerDown = false;
   let startX = 0, startY = 0, lastX = 0, lastY = 0;
 
@@ -552,11 +467,9 @@
 
   function updateBattleHUD() {
     const left = Math.max(0, 3 - battle.mistakes);
-    document.getElementById("battle-p1-hearts").textContent =
-      "❤️".repeat(left) + "🖤".repeat(battle.mistakes);
+    document.getElementById("battle-p1-hearts").textContent = "❤️".repeat(left) + "🖤".repeat(battle.mistakes);
     const enemyLost = Math.min(3, Math.floor(battle.hits / Math.max(1, Math.ceil(battle.targetHits / 3))));
-    document.getElementById("battle-p2-hearts").textContent =
-      "❤️".repeat(3 - enemyLost) + "🖤".repeat(enemyLost);
+    document.getElementById("battle-p2-hearts").textContent = "❤️".repeat(3 - enemyLost) + "🖤".repeat(enemyLost);
   }
 
   function startBattle(stakedItemId) {
@@ -574,13 +487,9 @@
     battle.elapsed = 0;
     battle.stakedItemId = stakedItemId;
     battle.enemyCfg = {
-      body: rnd(bodies),
-      skin: rnd(skins),
-      bodyColor: rnd(colors),
-      eyeCount: 1 + Math.floor(Math.random() * 4),
-      eyeColor: "#fde047",
-      horns: rnd(horns),
-      legs: rnd(legs),
+      body: rnd(bodies), skin: rnd(skins), bodyColor: rnd(colors),
+      eyeCount: 1 + Math.floor(Math.random() * 4), eyeColor: "#fde047",
+      horns: rnd(horns), legs: rnd(legs),
       arms: Math.random() > 0.5 ? "hands" : "paws",
       mouth: Math.floor(Math.random() * 4),
       beard: Math.random() > 0.75 ? 1 : 0
@@ -613,7 +522,6 @@
   function endBattle(win) {
     battle.active = false;
     let desc = "";
-
     if (win) {
       const xpGain = 25 + Math.floor(Math.random() * 20);
       const starGain = 5 + Math.floor(Math.random() * 10);
@@ -624,9 +532,7 @@
         state.level++;
       }
       desc = "🏆 Победа!\n+" + xpGain + " XP, +" + starGain + " ⭐";
-      if (battle.stakedItemId) {
-        desc += "\nСтавка: предмет остаётся у тебя.";
-      }
+      if (battle.stakedItemId) desc += "\nСтавка: предмет остаётся у тебя.";
     } else {
       state.xp = Math.max(0, state.xp - 10);
       desc = "💀 Поражение.\n-10 XP";
@@ -635,7 +541,6 @@
         desc += "\nСтавка проиграна: предмет потерян.";
       }
     }
-
     saveState();
     document.getElementById("result-title").textContent = win ? "Победа!" : "Поражение";
     document.getElementById("result-desc").textContent = desc;
@@ -643,7 +548,7 @@
     updateLobbyUI();
   }
 
-  // --- ЛОББИ / РЕДАКТОР / МАГАЗИН ---
+  // --- ЛОББИ ---
   function updateLobbyUI() {
     const nameEl = document.getElementById("lobby-name");
     const lvlEl = document.getElementById("lobby-level");
@@ -651,7 +556,6 @@
     const xpFill = document.getElementById("lobby-xp-fill");
     const xpText = document.getElementById("lobby-xp-text");
     const invCount = document.getElementById("inv-count");
-
     if (nameEl) nameEl.textContent = state.name || "Монстр";
     if (lvlEl) lvlEl.textContent = state.level;
     if (starsEl) starsEl.textContent = state.stars;
@@ -742,16 +646,11 @@
   function syncEditorButtons() {
     const label = document.getElementById("editor-name-label");
     if (label) label.textContent = state.name || "Монстр";
-
     const map = {
-      "opt-body": state.monster.body,
-      "opt-skin": state.monster.skin,
-      "opt-eye-count": state.monster.eyeCount,
-      "opt-horns": state.monster.horns,
-      "opt-legs": state.monster.legs,
-      "opt-arms": state.monster.arms,
-      "opt-mouth": state.monster.mouth,
-      "opt-beard": state.monster.beard
+      "opt-body": state.monster.body, "opt-skin": state.monster.skin,
+      "opt-eye-count": state.monster.eyeCount, "opt-horns": state.monster.horns,
+      "opt-legs": state.monster.legs, "opt-arms": state.monster.arms,
+      "opt-mouth": state.monster.mouth, "opt-beard": state.monster.beard
     };
     Object.keys(map).forEach(containerId => {
       const container = document.getElementById(containerId);
@@ -760,13 +659,10 @@
         child.classList.toggle("selected", child.dataset.value === String(map[containerId]));
       });
     });
-
     const bc = document.getElementById("opt-body-color");
-    if (bc) Array.from(bc.children).forEach(d =>
-      d.classList.toggle("selected", d.dataset.value === state.monster.bodyColor));
+    if (bc) Array.from(bc.children).forEach(d => d.classList.toggle("selected", d.dataset.value === state.monster.bodyColor));
     const ec = document.getElementById("opt-eye-color");
-    if (ec) Array.from(ec.children).forEach(d =>
-      d.classList.toggle("selected", d.dataset.value === state.monster.eyeColor));
+    if (ec) Array.from(ec.children).forEach(d => d.classList.toggle("selected", d.dataset.value === state.monster.eyeColor));
   }
 
   function renderInventory() {
@@ -782,10 +678,7 @@
       if (!item) return;
       const card = document.createElement("div");
       card.className = "item-card";
-      card.innerHTML =
-        "<div><div style='font-weight:800;'>" + item.name + "</div>" +
-        "<div class='item-tag'>" + item.slot + "</div></div>" +
-        "<div style='font-weight:800;color:#ffd426;'>⭐ " + item.cost + "</div>";
+      card.innerHTML = "<div><div style='font-weight:800;'>" + item.name + "</div><div class='item-tag'>" + item.slot + "</div></div><div style='font-weight:800;color:#ffd426;'>⭐ " + item.cost + "</div>";
       list.appendChild(card);
     });
   }
@@ -798,11 +691,7 @@
       const owned = state.inventory.includes(item.id);
       const card = document.createElement("div");
       card.className = "item-card";
-      card.innerHTML =
-        "<div><div style='font-weight:800;'>" + item.name + "</div>" +
-        "<div class='item-tag'>" + item.slot + "</div></div>" +
-        "<div style='font-weight:800;color:" + (owned ? "#52f25d" : "#ffd426") + ";'>" +
-        (owned ? "Куплено" : "⭐ " + item.cost) + "</div>";
+      card.innerHTML = "<div><div style='font-weight:800;'>" + item.name + "</div><div class='item-tag'>" + item.slot + "</div></div><div style='font-weight:800;color:" + (owned ? "#52f25d" : "#ffd426") + ";'>" + (owned ? "Куплено" : "⭐ " + item.cost) + "</div>";
       if (!owned) {
         card.addEventListener("click", () => {
           if (state.stars >= item.cost) {
@@ -834,16 +723,12 @@
       battle.stakedItemId = null;
     });
     list.appendChild(freeOption);
-
     state.inventory.forEach(id => {
       const item = ALL_ITEMS.find(i => i.id === id);
       if (!item) return;
       const card = document.createElement("div");
       card.className = "item-card";
-      card.innerHTML =
-        "<div><div style='font-weight:800;'>" + item.name + "</div>" +
-        "<div class='item-tag'>" + item.slot + "</div></div>" +
-        "<div style='font-weight:800;color:#ff5e6c;'>ставка</div>";
+      card.innerHTML = "<div><div style='font-weight:800;'>" + item.name + "</div><div class='item-tag'>" + item.slot + "</div></div><div style='font-weight:800;color:#ff5e6c;'>ставка</div>";
       card.addEventListener("click", () => {
         Array.from(list.children).forEach(c => c.classList.remove("selected"));
         card.classList.add("selected");
@@ -853,12 +738,11 @@
     });
   }
 
-  // --- РЕНДЕР-ЦИКЛ ---
+  // --- РЕНДЕР ---
   let lastTime = performance.now();
   function renderLoop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
-
     if (gesture67Timer > 0) gesture67Timer -= dt;
     if (hitFlashTimer > 0) hitFlashTimer -= dt;
     idleActionTimer -= dt;
@@ -878,38 +762,26 @@
       gl.uniformMatrix4fv(loc.uView, false, view);
 
       const time = now / 1000;
-      if (currentScreen === "lobby" || currentScreen === "editor") {
-        const base = M4.trans(M4.ident(), 0, 0, 0);
-        renderMonster(base, state.monster, time);
+      if (currentScreen === "lobby" || currentScreen === "editor" || currentScreen === "welcome") {
+        renderMonster(M4.trans(M4.ident(), 0, 0, 0), state.monster, time);
       } else if (currentScreen === "battle" && battle.enemyCfg) {
-        const left = M4.trans(M4.ident(), -1.15, 0, 0);
-        const right = M4.trans(M4.ident(), 1.15, 0, 0);
-        renderMonster(left, state.monster, time);
-        renderMonster(right, battle.enemyCfg, time);
-      } else if (currentScreen === "welcome") {
-        const base = M4.trans(M4.ident(), 0, 0, 0);
-        renderMonster(base, state.monster, time);
+        renderMonster(M4.trans(M4.ident(), -1.15, 0, 0), state.monster, time);
+        renderMonster(M4.trans(M4.ident(), 1.15, 0, 0), battle.enemyCfg, time);
       }
     }
-
     requestAnimationFrame(renderLoop);
   }
 
-  // --- ИНИЦИАЛИЗАЦИЯ UI ---
+  // --- UI ---
   function initUI() {
     buildEditorOptions();
 
     const btnStartCreate = document.getElementById("btn-start-create");
     const inputMonsterName = document.getElementById("input-monster-name");
-
     if (btnStartCreate && inputMonsterName) {
       btnStartCreate.addEventListener("click", () => {
         const name = (inputMonsterName.value || "").trim();
-        if (!name) {
-          inputMonsterName.style.borderColor = "#ff5e6c";
-          inputMonsterName.focus();
-          return;
-        }
+        if (!name) { inputMonsterName.style.borderColor = "#ff5e6c"; inputMonsterName.focus(); return; }
         inputMonsterName.style.borderColor = "#000";
         state.name = name.slice(0, 18);
         state.created = true;
@@ -921,27 +793,18 @@
     }
 
     const btnSaveMonster = document.getElementById("btn-save-monster");
-    if (btnSaveMonster) btnSaveMonster.addEventListener("click", () => {
-      state.created = true;
-      saveState();
-      showScreen("lobby");
-    });
+    if (btnSaveMonster) btnSaveMonster.addEventListener("click", () => { state.created = true; saveState(); showScreen("lobby"); });
 
     const btnEditorRandom = document.getElementById("btn-editor-random");
     if (btnEditorRandom) btnEditorRandom.addEventListener("click", () => {
       const rnd = (arr) => arr[Math.floor(Math.random() * arr.length)];
       state.monster = {
         ...state.monster,
-        body: rnd(EDITOR_OPTIONS.body),
-        skin: rnd(EDITOR_OPTIONS.skin),
-        bodyColor: rnd(BODY_COLORS),
-        eyeCount: rnd(EDITOR_OPTIONS.eyeCount),
-        eyeColor: rnd(EYE_COLORS),
-        horns: rnd(EDITOR_OPTIONS.horns),
-        legs: rnd(EDITOR_OPTIONS.legs),
-        arms: rnd(EDITOR_OPTIONS.arms),
-        mouth: rnd(EDITOR_OPTIONS.mouth),
-        beard: rnd(EDITOR_OPTIONS.beard)
+        body: rnd(EDITOR_OPTIONS.body), skin: rnd(EDITOR_OPTIONS.skin),
+        bodyColor: rnd(BODY_COLORS), eyeCount: rnd(EDITOR_OPTIONS.eyeCount),
+        eyeColor: rnd(EYE_COLORS), horns: rnd(EDITOR_OPTIONS.horns),
+        legs: rnd(EDITOR_OPTIONS.legs), arms: rnd(EDITOR_OPTIONS.arms),
+        mouth: rnd(EDITOR_OPTIONS.mouth), beard: rnd(EDITOR_OPTIONS.beard)
       };
       saveState();
       syncEditorButtons();
@@ -951,22 +814,13 @@
     if (btnOpenEditor) btnOpenEditor.addEventListener("click", () => showScreen("editor"));
 
     const btnOpenBattleSetup = document.getElementById("btn-open-battle-setup");
-    if (btnOpenBattleSetup) btnOpenBattleSetup.addEventListener("click", () => {
-      renderStakeList();
-      openModal("modal-stake");
-    });
+    if (btnOpenBattleSetup) btnOpenBattleSetup.addEventListener("click", () => { renderStakeList(); openModal("modal-stake"); });
 
     const btnOpenInventory = document.getElementById("btn-open-inventory");
-    if (btnOpenInventory) btnOpenInventory.addEventListener("click", () => {
-      renderInventory();
-      openModal("modal-inventory");
-    });
+    if (btnOpenInventory) btnOpenInventory.addEventListener("click", () => { renderInventory(); openModal("modal-inventory"); });
 
     const btnOpenShop = document.getElementById("btn-open-shop");
-    if (btnOpenShop) btnOpenShop.addEventListener("click", () => {
-      renderShop();
-      openModal("modal-shop");
-    });
+    if (btnOpenShop) btnOpenShop.addEventListener("click", () => { renderShop(); openModal("modal-shop"); });
 
     const btnGesture67 = document.getElementById("btn-gesture-67");
     if (btnGesture67) btnGesture67.addEventListener("click", triggerGesture67);
@@ -985,10 +839,7 @@
     });
 
     const btnResultOk = document.getElementById("btn-result-ok");
-    if (btnResultOk) btnResultOk.addEventListener("click", () => {
-      closeModal("modal-result");
-      showScreen("lobby");
-    });
+    if (btnResultOk) btnResultOk.addEventListener("click", () => { closeModal("modal-result"); showScreen("lobby"); });
 
     showScreen(state.created ? "lobby" : "welcome");
     if (state.created) updateLobbyUI();
