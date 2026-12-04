@@ -3,311 +3,70 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>MonsterSwipe 3D</title>
+  <title>MonsterSwipe 3D (v1)</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      user-select: none;
-      -webkit-user-select: none;
-      font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-    }
-    html, body {
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: radial-gradient(circle at 50% 30%, #2b3595 0%, #121642 70%, #090b24 100%);
-      color: #fff;
-    }
-    #gl-canvas {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 1;
-      touch-action: none;
-    }
-    #gl-fallback {
-      position: fixed;
-      inset: 0;
-      z-index: 2;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 20px;
-      color: #ffd426;
-      font-weight: 800;
-      font-size: 15px;
-      text-shadow: 0 2px 0 #000;
-    }
-    .screen {
-      position: fixed;
-      inset: 0;
-      z-index: 10;
-      display: none;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 14px;
-      pointer-events: none;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; font-family: Arial, sans-serif; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #121642; color: #fff; }
+    #gl { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; touch-action: none; }
+    .screen { position: fixed; inset: 0; z-index: 10; display: none; flex-direction: column; justify-content: space-between; padding: 16px; pointer-events: none; }
     .screen.active { display: flex; }
     .pointer-auto { pointer-events: auto; }
-    .card {
-      background: rgba(15, 20, 56, 0.92);
-      border: 3px solid #000;
-      border-radius: 20px;
-      box-shadow: 0 8px 0 #000, 0 12px 24px rgba(0,0,0,0.6);
-      padding: 18px;
-    }
-    .btn {
-      background: linear-gradient(180deg, #ffce26 0%, #ff9900 100%);
-      color: #1a1000;
-      border: 3px solid #000;
-      border-radius: 14px;
-      box-shadow: 0 4px 0 #000;
-      font-weight: 900;
-      font-size: 15px;
-      padding: 11px 16px;
-      cursor: pointer;
-      text-transform: uppercase;
-      transition: transform 0.08s;
-      text-align: center;
-    }
+    .panel { background: rgba(15,20,56,0.95); border: 3px solid #000; border-radius: 16px; padding: 16px; box-shadow: 0 6px 0 #000; }
+    .btn { background: #ffce26; color: #000; border: 3px solid #000; border-radius: 12px; box-shadow: 0 4px 0 #000; font-weight: 900; font-size: 15px; padding: 12px; cursor: pointer; text-transform: uppercase; width: 100%; margin-top: 8px; }
     .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #000; }
-    .btn-blue { background: linear-gradient(180deg, #3ecbff 0%, #1682ff 100%); color: #fff; text-shadow: 0 2px 0 #000; }
-    .btn-green { background: linear-gradient(180deg, #52f25d 0%, #1db82b 100%); color: #fff; text-shadow: 0 2px 0 #000; }
-    .btn-red { background: linear-gradient(180deg, #ff5e6c 0%, #d91e36 100%); color: #fff; text-shadow: 0 2px 0 #000; }
-    .btn-purple { background: linear-gradient(180deg, #b86bff 0%, #7b2cbf 100%); color: #fff; text-shadow: 0 2px 0 #000; }
-    .btn-sm { padding: 7px 11px; font-size: 12px; border-radius: 10px; }
-
-    #screen-welcome {
-      align-items: center;
-      justify-content: center;
-      background: rgba(8, 10, 32, 0.78);
-      backdrop-filter: blur(4px);
-    }
-    .welcome-box { width: 100%; max-width: 380px; text-align: center; }
-    .game-title {
-      font-size: 32px; font-weight: 900; color: #ffd426;
-      text-shadow: 0 4px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
-      margin-bottom: 8px; letter-spacing: 1px;
-    }
-    .welcome-sub { font-size: 14px; color: #cbd5ff; margin-bottom: 18px; }
-    .name-input {
-      width: 100%; padding: 13px 16px; border-radius: 14px; border: 3px solid #000;
-      background: #1d2563; color: #fff; font-size: 17px; font-weight: 800;
-      text-align: center; margin-bottom: 16px; outline: none;
-    }
-    .name-input::placeholder { color: #8492d9; }
-
-    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; }
-    .badge {
-      background: rgba(14, 18, 48, 0.92); border: 2.5px solid #000; border-radius: 14px;
-      padding: 6px 12px; box-shadow: 0 3px 0 #000; font-weight: 800; font-size: 13px;
-      display: flex; align-items: center; gap: 6px;
-    }
-    .xp-wrap { width: 100%; max-width: 240px; margin: 6px auto 0; }
-    .xp-bar-bg { height: 12px; background: #0c0f2b; border: 2px solid #000; border-radius: 8px; overflow: hidden; }
-    .xp-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #3ecbff, #52f25d); transition: width 0.25s; }
-    .xp-text { text-align: center; font-size: 11px; font-weight: 800; margin-top: 2px; text-shadow: 0 1px 0 #000; }
-
-    #screen-editor { justify-content: space-between; }
-    .editor-panel { max-height: 46vh; overflow-y: auto; padding: 12px; }
-    .editor-row { margin-bottom: 10px; }
-    .editor-label { font-size: 12px; font-weight: 800; color: #ffd426; margin-bottom: 5px; text-transform: uppercase; }
-    .options-grid { display: flex; flex-wrap: wrap; gap: 6px; }
-    .opt-btn {
-      background: #1f286b; color: #fff; border: 2px solid #000; border-radius: 9px;
-      padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
-    }
-    .opt-btn.selected { background: #ffce26; color: #000; box-shadow: 0 2px 0 #000; }
-    .color-dot { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid #000; cursor: pointer; }
-    .color-dot.selected { transform: scale(1.18); box-shadow: 0 0 0 2px #fff; }
-
-    .lobby-hint { text-align: center; font-size: 12px; color: #a8b7ff; text-shadow: 0 1px 0 #000; margin-bottom: 8px; }
-    .lobby-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .lobby-actions .full-w { grid-column: span 2; }
-
-    .modal-overlay {
-      position: fixed; inset: 0; z-index: 30; background: rgba(6, 8, 26, 0.85);
-      display: none; align-items: center; justify-content: center; padding: 14px;
-    }
-    .modal-overlay.active { display: flex; }
-    .modal-box { width: 100%; max-width: 420px; max-height: 82vh; display: flex; flex-direction: column; }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-    .modal-title { font-size: 18px; font-weight: 900; color: #ffd426; text-shadow: 0 2px 0 #000; }
-    .modal-body { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
-    .item-card {
-      background: #1c2463; border: 2.5px solid #000; border-radius: 12px;
-      padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
-      cursor: pointer;
-    }
-    .item-card.selected { outline: 3px solid #ffd426; }
-    .item-tag { font-size: 11px; color: #a9b8ff; }
-
-    #screen-battle { justify-content: space-between; }
-    .battle-top { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-    .fighters-hud { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .fighter-box { background: rgba(14, 18, 48, 0.9); border: 2.5px solid #000; border-radius: 12px; padding: 6px 10px; width: 46%; }
-    .hearts { font-size: 15px; margin-top: 2px; }
-    .swipe-prompt {
-      margin: auto; text-align: center; background: rgba(12, 16, 46, 0.88);
-      border: 3px solid #000; border-radius: 22px; padding: 16px 28px; box-shadow: 0 6px 0 #000;
-    }
-    .arrow-icon { font-size: 56px; line-height: 1; font-weight: 900; color: #ffd426; text-shadow: 0 4px 0 #000; }
-    .arrow-label { font-size: 18px; font-weight: 900; margin-top: 6px; letter-spacing: 1px; }
-    .battle-stats { text-align: center; font-size: 12px; font-weight: 800; color: #ffd426; text-shadow: 0 2px 0 #000; }
-    .timer-bar-bg { width: 100%; max-width: 260px; height: 10px; background: #0c0f2b; border: 2px solid #000; border-radius: 6px; overflow: hidden; margin-top: 8px; }
-    .timer-bar-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #52f25d, #ffce26, #ff5e6c); }
+    .btn-blue { background: #3ecbff; }
+    .btn-green { background: #52f25d; }
+    .btn-red { background: #ff5e6c; color: #fff; }
+    input { width: 100%; padding: 12px; border-radius: 12px; border: 3px solid #000; background: #1d2563; color: #fff; font-size: 16px; font-weight: 800; text-align: center; margin-bottom: 8px; }
+    h2 { font-size: 22px; color: #ffd426; text-align: center; margin-bottom: 10px; text-shadow: 0 2px 0 #000; }
+    .center { display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100%; width: 100%; }
+    .row { display: flex; gap: 8px; margin-top: 8px; }
+    .row .btn { margin-top: 0; }
   </style>
 </head>
 <body>
-  <canvas id="gl-canvas"></canvas>
-  <div id="gl-fallback">⚠️ 3D недоступно (WebGL выключен).<br>Но кнопки работать будут.</div>
+  <canvas id="gl"></canvas>
 
-  <!-- 1. WELCOME -->
   <div id="screen-welcome" class="screen active pointer-auto">
-    <div class="card welcome-box">
-      <div class="game-title">MONSTERSWIPE 3D</div>
-      <div class="welcome-sub">Придумай имя своему 3D-монстру, настрой его внешность и побеждай в PvP-битвах!</div>
-      <input id="input-monster-name" class="name-input" type="text" maxlength="18" placeholder="Введи имя монстра..." />
-      <button id="btn-start-create" class="btn btn-green" style="width: 100%; font-size: 17px;">Создать монстра</button>
+    <div class="center">
+      <div class="panel" style="width:100%; max-width:380px;">
+        <h2>MONSTERSWIPE 3D</h2>
+        <input id="name-input" maxlength="18" placeholder="Имя монстра..." />
+        <button id="btn-create" class="btn btn-green">Создать монстра</button>
+      </div>
     </div>
   </div>
 
-  <!-- 2. EDITOR -->
-  <div id="screen-editor" class="screen">
-    <div class="top-bar pointer-auto">
-      <div class="badge">🎨 Редактор: <span id="editor-name-label">Монстр</span></div>
-      <button id="btn-editor-random" class="btn btn-purple btn-sm">🎲 Случайный</button>
-    </div>
-    <div class="card editor-panel pointer-auto">
-      <div class="editor-row"><div class="editor-label">Туловище</div><div class="options-grid" id="opt-body"></div></div>
-      <div class="editor-row"><div class="editor-label">Покров</div><div class="options-grid" id="opt-skin"></div></div>
-      <div class="editor-row"><div class="editor-label">Цвет тела</div><div class="options-grid" id="opt-body-color"></div></div>
-      <div class="editor-row"><div class="editor-label">Количество глаз</div><div class="options-grid" id="opt-eye-count"></div></div>
-      <div class="editor-row"><div class="editor-label">Цвет глаз</div><div class="options-grid" id="opt-eye-color"></div></div>
-      <div class="editor-row"><div class="editor-label">Рога</div><div class="options-grid" id="opt-horns"></div></div>
-      <div class="editor-row"><div class="editor-label">Ноги</div><div class="options-grid" id="opt-legs"></div></div>
-      <div class="editor-row"><div class="editor-label">Руки / Лапы</div><div class="options-grid" id="opt-arms"></div></div>
-      <div class="editor-row"><div class="editor-label">Рот</div><div class="options-grid" id="opt-mouth"></div></div>
-      <div class="editor-row"><div class="editor-label">Борода гнома</div><div class="options-grid" id="opt-beard"></div></div>
-      <button id="btn-save-monster" class="btn btn-green" style="width: 100%; margin-top: 6px;">Готово — В лобби!</button>
-    </div>
-  </div>
-
-  <!-- 3. LOBBY -->
   <div id="screen-lobby" class="screen">
-    <div>
-      <div class="top-bar pointer-auto">
-        <div class="badge">👾 <span id="lobby-name">Монстр</span></div>
-        <div class="badge">⭐ Ур. <span id="lobby-level">1</span> / 5000</div>
-        <div class="badge">💫 <span id="lobby-stars">50</span></div>
-      </div>
-      <div class="xp-wrap">
-        <div class="xp-bar-bg"><div id="lobby-xp-fill" class="xp-bar-fill"></div></div>
-        <div class="xp-text" id="lobby-xp-text">0 / 100 XP</div>
-      </div>
+    <div class="panel pointer-auto" style="text-align:center;">
+      <div>👾 <span id="lobby-name">Монстр</span> | ⭐ <span id="lobby-stars">50</span> | Ур. <span id="lobby-level">1</span></div>
     </div>
-    <div class="pointer-auto">
-      <div class="lobby-hint">Крути монстра пальцем на 360°</div>
-      <div class="lobby-actions">
-        <button id="btn-open-battle-setup" class="btn btn-red full-w" style="font-size: 18px; padding: 14px;">⚔️ В БОЙ (PvP СТАВКИ)</button>
-        <button id="btn-open-editor" class="btn btn-blue">🎨 Редактор</button>
-        <button id="btn-gesture-67" class="btn btn-purple">🙌 Жест 6-7</button>
-        <button id="btn-open-inventory" class="btn">🎒 Вещи (<span id="inv-count">0</span>)</button>
-        <button id="btn-open-shop" class="btn">🛒 Магазин ⭐</button>
+    <div class="panel pointer-auto">
+      <button id="btn-battle" class="btn btn-red">⚔️ В БОЙ</button>
+      <button id="btn-editor" class="btn btn-blue">🎨 Редактор</button>
+    </div>
+  </div>
+
+  <div id="screen-editor" class="screen">
+    <div class="panel pointer-auto">
+      <h2>Редактор: <span id="editor-name">Монстр</span></h2>
+      <div class="row">
+        <button class="btn" id="btn-random">🎲 Случайный</button>
+        <button class="btn btn-green" id="btn-save">Готово</button>
       </div>
     </div>
   </div>
 
-  <!-- 4. BATTLE -->
   <div id="screen-battle" class="screen">
-    <div class="battle-top">
-      <div class="fighters-hud">
-        <div class="fighter-box">
-          <div style="font-weight:900;font-size:13px;" id="battle-p1-name">Ты</div>
-          <div class="hearts" id="battle-p1-hearts">❤️❤️❤️</div>
-        </div>
-        <div class="fighter-box" style="text-align:right;">
-          <div style="font-weight:900;font-size:13px;" id="battle-p2-name">Соперник</div>
-          <div class="hearts" id="battle-p2-hearts">❤️❤️❤️</div>
-        </div>
-      </div>
-      <div class="badge" id="battle-stake-badge">Ставка: Опыт</div>
-      <div class="battle-stats" id="battle-speed-info">Скорость: 1.0x</div>
+    <div class="panel pointer-auto" style="text-align:center;">
+      <div id="battle-info">Бой!</div>
     </div>
-    <div class="swipe-prompt" id="swipe-prompt-box">
-      <div class="arrow-icon" id="battle-arrow">⬆️</div>
-      <div class="arrow-label" id="battle-arrow-text">СВАЙП ВВЕРХ!</div>
-      <div class="timer-bar-bg"><div class="timer-bar-fill" id="arrow-timer"></div></div>
-    </div>
-    <div class="pointer-auto" style="text-align:center;">
-      <button id="btn-surrender" class="btn btn-red btn-sm">🏳️ Сдаться</button>
+    <div class="panel pointer-auto">
+      <button id="btn-surrender" class="btn btn-red">Сдаться</button>
     </div>
   </div>
 
-  <!-- MODAL: STAKE -->
-  <div id="modal-stake" class="modal-overlay">
-    <div class="card modal-box pointer-auto">
-      <div class="modal-header">
-        <div class="modal-title">⚔️ Вызов на бой: Ставка</div>
-        <button class="btn btn-red btn-sm" data-close="modal-stake">✕</button>
-      </div>
-      <div class="modal-body" id="stake-list"></div>
-      <div style="display:flex;gap:8px;margin-top:12px;">
-        <button id="btn-cancel-stake" class="btn" style="flex:1;">Отмена</button>
-        <button id="btn-confirm-battle" class="btn btn-red" style="flex:1;">В БОЙ!</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: INVENTORY -->
-  <div id="modal-inventory" class="modal-overlay">
-    <div class="card modal-box pointer-auto">
-      <div class="modal-header">
-        <div class="modal-title">🎒 Твои вещи</div>
-        <button class="btn btn-red btn-sm" data-close="modal-inventory">✕</button>
-      </div>
-      <div class="modal-body" id="inventory-list"></div>
-    </div>
-  </div>
-
-  <!-- MODAL: SHOP -->
-  <div id="modal-shop" class="modal-overlay">
-    <div class="card modal-box pointer-auto">
-      <div class="modal-header">
-        <div class="modal-title">🛒 Легендарный магазин ⭐</div>
-        <button class="btn btn-red btn-sm" data-close="modal-shop">✕</button>
-      </div>
-      <div class="modal-body" id="shop-list"></div>
-    </div>
-  </div>
-
-  <!-- MODAL: RESULT -->
-  <div id="modal-result" class="modal-overlay">
-    <div class="card modal-box pointer-auto">
-      <div class="modal-header">
-        <div class="modal-title" id="result-title">Результат</div>
-      </div>
-      <div class="modal-body"><div id="result-desc" style="font-size:14px;line-height:1.5;"></div></div>
-      <div style="margin-top:12px;">
-        <button id="btn-result-ok" class="btn btn-green" style="width:100%;">В ЛОББИ</button>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    window.addEventListener("error", function (e) {
-      console.error("GLOBAL JS ERROR:", e.message, "@", e.filename + ":" + e.lineno);
-    });
-    window.addEventListener("unhandledrejection", function (e) {
-      console.error("UNHANDLED PROMISE:", e.reason);
-    });
-  </script>
   <script src="game.js"></script>
 </body>
 </html>
