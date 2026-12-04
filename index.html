@@ -3,70 +3,98 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>MonsterSwipe 3D (v1)</title>
+  <title>MonsterSwipe 3D (v2)</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; font-family: Arial, sans-serif; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #121642; color: #fff; }
     #gl { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; touch-action: none; }
-    .screen { position: fixed; inset: 0; z-index: 10; display: none; flex-direction: column; justify-content: space-between; padding: 16px; pointer-events: none; }
+    .screen { position: fixed; inset: 0; z-index: 10; display: none; flex-direction: column; justify-content: center; align-items: center; padding: 16px; pointer-events: none; }
     .screen.active { display: flex; }
     .pointer-auto { pointer-events: auto; }
-    .panel { background: rgba(15,20,56,0.95); border: 3px solid #000; border-radius: 16px; padding: 16px; box-shadow: 0 6px 0 #000; }
+    .panel { background: rgba(15,20,56,0.95); border: 3px solid #000; border-radius: 16px; padding: 16px; box-shadow: 0 6px 0 #000; width: 100%; max-width: 380px; text-align: center; }
     .btn { background: #ffce26; color: #000; border: 3px solid #000; border-radius: 12px; box-shadow: 0 4px 0 #000; font-weight: 900; font-size: 15px; padding: 12px; cursor: pointer; text-transform: uppercase; width: 100%; margin-top: 8px; }
     .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #000; }
-    .btn-blue { background: #3ecbff; }
     .btn-green { background: #52f25d; }
-    .btn-red { background: #ff5e6c; color: #fff; }
-    input { width: 100%; padding: 12px; border-radius: 12px; border: 3px solid #000; background: #1d2563; color: #fff; font-size: 16px; font-weight: 800; text-align: center; margin-bottom: 8px; }
+    input { width: 100%; padding: 12px; border-radius: 12px; border: 3px solid #000; background: #1d2563; color: #fff; font-size: 16px; font-weight: 800; text-align: center; margin-bottom: 8px; outline: none; }
     h2 { font-size: 22px; color: #ffd426; text-align: center; margin-bottom: 10px; text-shadow: 0 2px 0 #000; }
-    .center { display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100%; width: 100%; }
-    .row { display: flex; gap: 8px; margin-top: 8px; }
-    .row .btn { margin-top: 0; }
+    #debug-box {
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 999;
+      background: rgba(0,0,0,0.85); color: #0f0; font-size: 12px; font-family: monospace;
+      padding: 8px; border-radius: 8px; pointer-events: none; white-space: pre-wrap;
+      max-height: 120px; overflow: hidden;
+    }
   </style>
 </head>
 <body>
   <canvas id="gl"></canvas>
 
+  <div id="debug-box">Инициализация...</div>
+
   <div id="screen-welcome" class="screen active pointer-auto">
-    <div class="center">
-      <div class="panel" style="width:100%; max-width:380px;">
-        <h2>MONSTERSWIPE 3D</h2>
-        <input id="name-input" maxlength="18" placeholder="Имя монстра..." />
-        <button id="btn-create" class="btn btn-green">Создать монстра</button>
-      </div>
+    <div class="panel">
+      <h2>MONSTERSWIPE 3D</h2>
+      <input id="name-input" maxlength="18" placeholder="Имя монстра..." />
+      <button id="btn-create" class="btn btn-green">Создать монстра</button>
     </div>
   </div>
 
   <div id="screen-lobby" class="screen">
-    <div class="panel pointer-auto" style="text-align:center;">
-      <div>👾 <span id="lobby-name">Монстр</span> | ⭐ <span id="lobby-stars">50</span> | Ур. <span id="lobby-level">1</span></div>
-    </div>
-    <div class="panel pointer-auto">
-      <button id="btn-battle" class="btn btn-red">⚔️ В БОЙ</button>
-      <button id="btn-editor" class="btn btn-blue">🎨 Редактор</button>
+    <div class="panel">
+      <h2>Лобби</h2>
+      <div>👾 <span id="lobby-name">Монстр</span></div>
+      <button id="btn-back" class="btn">Назад</button>
     </div>
   </div>
 
-  <div id="screen-editor" class="screen">
-    <div class="panel pointer-auto">
-      <h2>Редактор: <span id="editor-name">Монстр</span></h2>
-      <div class="row">
-        <button class="btn" id="btn-random">🎲 Случайный</button>
-        <button class="btn btn-green" id="btn-save">Готово</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="screen-battle" class="screen">
-    <div class="panel pointer-auto" style="text-align:center;">
-      <div id="battle-info">Бой!</div>
-    </div>
-    <div class="panel pointer-auto">
-      <button id="btn-surrender" class="btn btn-red">Сдаться</button>
-    </div>
-  </div>
-
+  <!-- ИГРА (game.js) -->
   <script src="game.js"></script>
+
+  <!-- ЛОГИКА КНОПКИ — ПРЯМО В HTML, НЕ В game.js -->
+  <script>
+    (function () {
+      const dbg = document.getElementById("debug-box");
+      function log(msg) {
+        console.log(msg);
+        dbg.textContent += "\n" + msg;
+      }
+      dbg.textContent = "HTML script loaded";
+
+      window.addEventListener("error", function (e) {
+        log("ERROR: " + e.message);
+      });
+
+      log("DOM готов, ищу кнопку...");
+
+      const btn = document.getElementById("btn-create");
+      if (!btn) {
+        log("КНОПКА btn-create НЕ НАЙДЕНА");
+        return;
+      }
+      log("Кнопка найдена");
+
+      btn.addEventListener("click", function () {
+        log("КЛИК ПО КНОПКЕ!");
+        const input = document.getElementById("name-input");
+        const name = (input.value || "").trim();
+        if (!name) {
+          input.style.borderColor = "#ff5e6c";
+          log("Пустое имя");
+          return;
+        }
+        log("Имя: " + name);
+        localStorage.setItem("monsterswipe_v1", JSON.stringify({
+          created: true, name: name, stars: 50, level: 1,
+          monster: { color: "#ff5964", body: "round", horns: "imp", eyeColor: "#fde047" }
+        }));
+        document.getElementById("screen-welcome").classList.remove("active");
+        document.getElementById("screen-lobby").classList.add("active");
+        document.getElementById("lobby-name").textContent = name;
+        log("Переключил на лобби");
+      });
+
+      log("Обработчик навешен");
+    })();
+  </script>
 </body>
 </html>
