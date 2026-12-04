@@ -29,6 +29,20 @@
       z-index: 1;
       touch-action: none;
     }
+    #gl-fallback {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      color: #ffd426;
+      font-weight: 800;
+      font-size: 15px;
+      text-shadow: 0 2px 0 #000;
+    }
     .screen {
       position: fixed;
       inset: 0;
@@ -152,6 +166,7 @@
 </head>
 <body>
   <canvas id="gl-canvas"></canvas>
+  <div id="gl-fallback">⚠️ 3D недоступно (WebGL выключен).<br>Но кнопки работать будут.</div>
 
   <!-- 1. WELCOME -->
   <div id="screen-welcome" class="screen active pointer-auto">
@@ -285,6 +300,15 @@
     </div>
   </div>
 
+  <!-- Логгер ошибок: видно даже без консоли -->
+  <script>
+    window.addEventListener("error", function (e) {
+      console.error("GLOBAL JS ERROR:", e.message, "@", e.filename + ":" + e.lineno);
+    });
+    window.addEventListener("unhandledrejection", function (e) {
+      console.error("UNHANDLED PROMISE:", e.reason);
+    });
+  </script>
   <script src="game.js"></script>
 </body>
 </html>
