@@ -1,4 +1,4 @@
-console.log("GAME 3D loaded (Fixed Outline)");
+console.log("GAME FINAL 3D loaded");
 (function () {
   "use strict";
 
@@ -18,47 +18,42 @@ console.log("GAME 3D loaded (Fixed Outline)");
   window.addEventListener("resize", resize);
   resize();
 
+  // Улучшенная точность (highp) для мобилок
   const VS = `
     attribute vec3 aPos;
     attribute vec3 aNorm;
     uniform mat4 uProj, uView, uModel;
     uniform float uOutline;
     varying vec3 vNorm;
-    varying vec3 vWorldPos;
     void main() {
       vec3 pos = aPos + aNorm * uOutline;
       vNorm = mat3(uModel) * aNorm;
-      vWorldPos = (uModel * vec4(pos, 1.0)).xyz;
       gl_Position = uProj * uView * uModel * vec4(pos, 1.0);
     }
   `;
 
   const FS = `
-    precision mediump float;
+    precision highp float;
     varying vec3 vNorm;
-    varying vec3 vWorldPos;
     uniform vec3 uColor;
     uniform int uIsOutline;
 
     void main() {
-      vec3 outlineColor = vec3(0.02, 0.02, 0.03);
+      if (uIsOutline == 1) {
+        gl_FragColor = vec4(0.02, 0.02, 0.02, 1.0); // Черный контур
+        return;
+      }
+      
+      // Простое и надежное освещение
       vec3 n = normalize(vNorm);
       vec3 l = normalize(vec3(0.45, 0.85, 0.75));
       float d = dot(n, l);
       
       float shade = 1.0;
-      if (d < -0.1) shade = 0.55;
+      if (d < 0.0) shade = 0.6;
       else if (d < 0.4) shade = 0.8;
 
-      float hatch = sin(vWorldPos.x * 80.0 + vWorldPos.y * 80.0) * 0.5 + 0.5;
-      float hatchMask = step(shade, 0.6);
-      vec3 hatchColor = vec3(0.02, 0.02, 0.03);
-      
-      vec3 baseColor = uColor * shade;
-      baseColor = mix(baseColor, hatchColor, hatch * hatchMask * 0.4);
-
-      vec3 finalColor = mix(baseColor, outlineColor, float(uIsOutline));
-      gl_FragColor = vec4(finalColor, 1.0);
+      gl_FragColor = vec4(uColor * shade, 1.0);
     }
   `;
 
@@ -118,37 +113,27 @@ console.log("GAME 3D loaded (Fixed Outline)");
   }
   sphere = createSphere(20, 26); cone = createCone(18);
 
-  // ФУНКЦИЯ ОТРИСОВКИ С ИСПРАВЛЕННОЙ ОБВОДКОЙ
-  function drawPart(mesh, model, color, outlineSize = 0.05) {
+  // УПРОЩЕННАЯ ФУНКЦИЯ РИСОВАНИЯ
+  function drawPart(mesh, model, color, outlineSize = 0.04) {
+    // Буферы
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vb); gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.nb); gl.enableVertexAttribArray(loc.aNorm); gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ib);
     
     gl.uniformMatrix4fv(loc.uModel, false, model);
+    gl.uniform3fv(loc.uColor, hexToRgb(color));
 
-    // 1. СНАЧАЛА РИСУЕМ ОБВОДКУ
-    if (outlineSize > 0) {
-      gl.enable(gl.CULL_FACE);
-      gl.cullFace(gl.FRONT); 
-      gl.uniform1f(loc.uOutline, outlineSize);
-      gl.uniform1i(loc.uIsOutline, 1);
-      
-      // МАГИЯ: Сдвигаем обводку назад по Z, чтобы она не перекрывала цвет
-      gl.enable(gl.POLYGON_OFFSET_FILL);
-      gl.polygonOffset(1.0, 1.0); 
-      
-      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
-      
-      gl.disable(gl.POLYGON_OFFSET_FILL);
-    }
-
-    // 2. ПОТОМ РИСУЕМ САМ ЦВЕТ
+    // 1. Черная обводка
     gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.FRONT); 
+    gl.uniform1f(loc.uOutline, outlineSize);
+    gl.uniform1i(loc.uIsOutline, 1);
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+
+    // 2. Цветной монстр
     gl.cullFace(gl.BACK);
     gl.uniform1f(loc.uOutline, 0.0);
     gl.uniform1i(loc.uIsOutline, 0);
-    gl.uniform3fv(loc.uColor, hexToRgb(color));
-    
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
   }
 
@@ -160,16 +145,16 @@ console.log("GAME 3D loaded (Fixed Outline)");
   function renderMonster(base, cfg, t) {
     let root = M4.trans(base, 0, Math.sin(t*3)*0.05, 0); 
     
-    // Рисуем тело
+    // Тело
     drawPart(sphere, M4.scale(root, 1, 1, 0.92), cfg.color, 0.04);
     
-    // Рисуем глаза
+    // Глаза
     [-0.3, 0.3].forEach(ex => {
       drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.85), 0.2, 0.2, 0.1), cfg.eyeColor, 0.02);
       drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.92), 0.1, 0.1, 0.05), "#0b0e1a", 0);
     });
     
-    // Рисуем рога
+    // Рога
     if (cfg.horns === "imp") {
       [-0.45, 0.45].forEach(hx => {
         let hm = M4.trans(root, hx, 0.8, 0);
