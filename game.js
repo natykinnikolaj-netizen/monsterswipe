@@ -1,10 +1,6 @@
-console.log("!!! VERSION 4 - NO OUTLINE !!!");
+console.log("!!! TEST VERSION - HARDCODED COLORS !!!");
 (function () {
   "use strict";
-
-  const state = window.currentMonsterState || {
-    monster: { color: "#ff5964", horns: "imp", eyeColor: "#fde047" }
-  };
 
   const canvas = document.getElementById("gl-canvas");
   const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
@@ -18,41 +14,24 @@ console.log("!!! VERSION 4 - NO OUTLINE !!!");
   window.addEventListener("resize", resize);
   resize();
 
+  // Максимально простой шейдер без теней
   const VS = `
     attribute vec3 aPos;
-    attribute vec3 aNorm;
     uniform mat4 uProj, uView, uModel;
-    uniform float uOutline;
-    varying vec3 vNorm;
     void main() {
-      vec3 pos = aPos + aNorm * uOutline;
-      vNorm = mat3(uModel) * aNorm;
-      gl_Position = uProj * uView * uModel * vec4(pos, 1.0);
+      gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
     }
   `;
 
   const FS = `
     precision highp float;
-    varying vec3 vNorm;
     uniform vec3 uColor;
-    uniform int uIsOutline;
-
     void main() {
-      if (uIsOutline == 1) {
-        gl_FragColor = vec4(0.02, 0.02, 0.02, 1.0); 
-        return;
-      }
-      vec3 n = normalize(vNorm);
-      vec3 l = normalize(vec3(0.45, 0.85, 0.75));
-      float d = dot(n, l);
-      float shade = 1.0;
-      if (d < 0.0) shade = 0.6;
-      else if (d < 0.4) shade = 0.8;
-      gl_FragColor = vec4(uColor * shade, 1.0);
+      gl_FragColor = vec4(uColor, 1.0);
     }
   `;
 
-  let prog, loc = {}, sphere, cone;
+  let prog, loc = {}, sphere;
 
   function compile(t, s) { 
     const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); 
@@ -66,16 +45,12 @@ console.log("!!! VERSION 4 - NO OUTLINE !!!");
   gl.linkProgram(prog); gl.useProgram(prog);
   
   loc.aPos = gl.getAttribLocation(prog, "aPos");
-  loc.aNorm = gl.getAttribLocation(prog, "aNorm");
   loc.uProj = gl.getUniformLocation(prog, "uProj");
   loc.uView = gl.getUniformLocation(prog, "uView");
   loc.uModel = gl.getUniformLocation(prog, "uModel");
   loc.uColor = gl.getUniformLocation(prog, "uColor");
-  loc.uOutline = gl.getUniformLocation(prog, "uOutline");
-  loc.uIsOutline = gl.getUniformLocation(prog, "uIsOutline");
   
   gl.enable(gl.DEPTH_TEST);
-  gl.enable(gl.CULL_FACE);
 
   const M4 = {
     ident() { return [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]; },
@@ -88,50 +63,24 @@ console.log("!!! VERSION 4 - NO OUTLINE !!!");
 
   function hexToRgb(hex) { const v = parseInt(hex.replace("#", ""), 16); return [((v>>16)&255)/255, ((v>>8)&255)/255, (v&255)/255]; }
   
-  function uploadMesh(pos, norm, idx) {
+  function uploadMesh(pos, idx) {
     const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
-    const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norm), gl.STATIC_DRAW);
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
-    return { vb, nb, ib, count: idx.length };
+    return { vb, ib, count: idx.length };
   }
   function createSphere(lat, lon) {
-    const p=[], n=[], i=[];
-    for(let y=0;y<=lat;y++){ const phi=(y/lat)*Math.PI; for(let x=0;x<=lon;x++){ const theta=(x/lon)*Math.PI*2; const nx=Math.cos(theta)*Math.sin(phi), ny=Math.cos(phi), nz=Math.sin(theta)*Math.sin(phi); p.push(nx,ny,nz); n.push(nx,ny,nz); } }
+    const p=[], i=[];
+    for(let y=0;y<=lat;y++){ const phi=(y/lat)*Math.PI; for(let x=0;x<=lon;x++){ const theta=(x/lon)*Math.PI*2; p.push(Math.cos(theta)*Math.sin(phi), Math.cos(phi), Math.sin(theta)*Math.sin(phi)); } }
     for(let y=0;y<lat;y++) for(let x=0;x<lon;x++){ const a=y*(lon+1)+x, b=a+lon+1; i.push(a,b,a+1, b,b+1,a+1); }
-    return uploadMesh(p,n,i);
+    return uploadMesh(p,i);
   }
-  function createCone(seg) {
-    const p=[0,1,0], n=[0,1,0], i=[];
-    for(let k=0;k<=seg;k++){ const a=(k/seg)*Math.PI*2, x=Math.cos(a), z=Math.sin(a); p.push(x,-1,z); const l=Math.hypot(x,0.5,z); n.push(x/l,0.5/l,z/l); }
-    for(let k=1;k<=seg;k++) i.push(0,k+1,k);
-    return uploadMesh(p,n,i);
-  }
-  sphere = createSphere(20, 26); cone = createCone(18);
+  sphere = createSphere(20, 26);
 
-  function drawPart(mesh, model, color, outlineSize = 0.04) {
+  function draw(mesh, model, color) {
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vb); gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.nb); gl.enableVertexAttribArray(loc.aNorm); gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ib);
-    
     gl.uniformMatrix4fv(loc.uModel, false, model);
-    gl.uniform3fv(loc.uColor, hexToRgb(color));
-
-    // ОБВОДКА ПОЛНОСТЬЮ ОТКЛЮЧЕНА ДЛЯ ТЕСТА
-    /* 
-    if (outlineSize > 0) {
-      gl.enable(gl.CULL_FACE);
-      gl.cullFace(gl.FRONT); 
-      gl.uniform1f(loc.uOutline, outlineSize);
-      gl.uniform1i(loc.uIsOutline, 1);
-      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
-    }
-    */
-
-    // Рисуем ТОЛЬКО цвет
-    gl.enable(gl.CULL_FACE);
-    gl.cullFace(gl.BACK);
-    gl.uniform1f(loc.uOutline, 0.0);
-    gl.uniform1i(loc.uIsOutline, 0);
+    gl.uniform3fv(loc.uColor, hexToRgb(color)); // Передаем ЦВЕТ
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
   }
 
@@ -140,33 +89,21 @@ console.log("!!! VERSION 4 - NO OUTLINE !!!");
   canvas.addEventListener("pointermove", e => { if(!pointerDown) return; rotY += (e.clientX - lastX) * 0.015; lastX = e.clientX; });
   window.addEventListener("pointerup", () => pointerDown = false);
 
-  function renderMonster(base, cfg, t) {
-    let root = M4.trans(base, 0, Math.sin(t*3)*0.05, 0); 
-    
-    drawPart(sphere, M4.scale(root, 1, 1, 0.92), cfg.color, 0);
-    
-    [-0.3, 0.3].forEach(ex => {
-      drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.85), 0.2, 0.2, 0.1), cfg.eyeColor, 0);
-      drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.92), 0.1, 0.1, 0.05), "#0b0e1a", 0);
-    });
-    
-    if (cfg.horns === "imp") {
-      [-0.45, 0.45].forEach(hx => {
-        let hm = M4.trans(root, hx, 0.8, 0);
-        hm = M4.mul(hm, [1,0,0,0, 0,0.9,-0.1,0, 0,0.1,0.9,0, 0,0,0,1]);
-        drawPart(cone, M4.scale(hm, 0.16, 0.4, 0.16), "#fde047", 0);
-      });
-    }
-  }
-
   let last = performance.now();
   function loop(now) {
     const dt = (now - last)/1000; last = now;
-    gl.clearColor(0.05, 0.07, 0.18, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    
+    gl.clearColor(0.05, 0.07, 0.18, 1); 
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    
     const aspect = canvas.width / canvas.height;
     gl.uniformMatrix4fv(loc.uProj, false, M4.persp(1.05, aspect, 0.1, 100));
     gl.uniformMatrix4fv(loc.uView, false, M4.mul(M4.trans(M4.ident(),0,0,-4.2), M4.rotY(M4.ident(), rotY)));
-    renderMonster(M4.ident(), state.monster, now/1000);
+
+    // ЖЕСТКО ЗАДАЕМ ЗЕЛЕНЫЙ ЦВЕТ
+    let root = M4.trans(M4.ident(), 0, Math.sin(now/1000*3)*0.05, 0); 
+    draw(sphere, M4.scale(root, 1, 1, 0.92), "#00FF00"); // ЯРКО-ЗЕЛЕНЫЙ
+
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
