@@ -93,8 +93,8 @@
   const canvas = document.getElementById("gl-canvas");
   let gl = null;
   try {
-    gl = canvas.getContext("webgl", { antialias: true }) ||
-         canvas.getContext("experimental-webgl", { antialias: true });
+    gl = canvas.getContext("webgl", { antialias: true, alpha: false }) ||
+         canvas.getContext("experimental-webgl", { antialias: true, alpha: false });
   } catch (e) {
     gl = null;
   }
@@ -103,7 +103,6 @@
     console.error("WebGL не поддерживается — 3D отключено, UI работает.");
     const fb = document.getElementById("gl-fallback");
     if (fb) fb.style.display = "flex";
-    // канвас не трогаем, но и не падаем
   }
 
   function resizeCanvas() {
@@ -132,28 +131,33 @@
     }
   `;
 
+  // ВАЖНО: без раннего return, чтобы uColor не оптимизировался
   const FS = `
     precision mediump float;
     varying vec3 vNorm;
     uniform vec3 uColor;
     uniform int uIsOutline;
+
     void main() {
-      if (uIsOutline == 1) {
-        gl_FragColor = vec4(0.04, 0.05, 0.10, 1.0);
-        return;
-      }
+      vec3 outlineColor = vec3(0.04, 0.05, 0.10);
+
       vec3 n = normalize(vNorm);
       vec3 lightDir = normalize(vec3(0.45, 0.85, 0.75));
       float ndotl = dot(n, lightDir);
+
       float shade = 1.0;
       if (ndotl < -0.15) shade = 0.65;
       else if (ndotl < 0.35) shade = 0.85;
       else shade = 1.05;
+
       vec3 viewDir = normalize(vec3(0.0, 0.0, 1.0));
       float rim = 1.0 - max(dot(n, viewDir), 0.0);
       float rimBoost = smoothstep(0.6, 0.95, rim) * 0.2;
-      vec3 col = uColor * shade + vec3(rimBoost);
-      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+
+      vec3 litColor = uColor * shade + vec3(rimBoost);
+      vec3 finalColor = mix(litColor, outlineColor, float(uIsOutline));
+
+      gl_FragColor = vec4(clamp(finalColor, 0.0, 1.0), 1.0);
     }
   `;
 
@@ -190,6 +194,13 @@
     loc.uColor = gl.getUniformLocation(prog, "uColor");
     loc.uOutline = gl.getUniformLocation(prog, "uOutline");
     loc.uIsOutline = gl.getUniformLocation(prog, "uIsOutline");
+
+    if (loc.uColor === null) {
+      console.warn("ВНИМАНИЕ: uniform 'uColor' не найден (оптимизирован?)");
+    }
+    if (loc.uIsOutline === null) {
+      console.warn("ВНИМАНИЕ: uniform 'uIsOutline' не найден");
+    }
 
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
@@ -291,8 +302,9 @@
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ib);
 
     gl.uniformMatrix4fv(loc.uModel, false, modelMat);
-    if (loc.uColor) gl.uniform3fv(loc.uColor, rgb);
+    if (loc.uColor !== null) gl.uniform3fv(loc.uColor, rgb);
 
+    // 1. Обводка
     if (outlineSize > 0) {
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.FRONT);
@@ -301,6 +313,8 @@
       gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
     }
 
+    // 2. Цветной меш
+    gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
     gl.uniform1f(loc.uOutline, 0.0);
     gl.uniform1i(loc.uIsOutline, 0);
