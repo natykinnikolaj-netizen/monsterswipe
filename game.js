@@ -860,4 +860,126 @@
       view = M4.rotX(view, rotX);
       view = M4.rotY(view, rotY);
 
-      gl.uniformMatrix4fv(loc.uProj, false,
+      gl.uniformMatrix4fv(loc.uProj, false, proj);
+      gl.uniformMatrix4fv(loc.uView, false, view);
+
+      const time = now / 1000;
+      if (currentScreen === "lobby" || currentScreen === "editor") {
+        const base = M4.trans(M4.ident(), 0, 0, 0);
+        renderMonster(base, state.monster, time);
+      } else if (currentScreen === "battle" && battle.enemyCfg) {
+        const left = M4.trans(M4.ident(), -1.15, 0, 0);
+        const right = M4.trans(M4.ident(), 1.15, 0, 0);
+        renderMonster(left, state.monster, time);
+        renderMonster(right, battle.enemyCfg, time);
+      } else if (currentScreen === "welcome") {
+        const base = M4.trans(M4.ident(), 0, 0, 0);
+        renderMonster(base, state.monster, time);
+      }
+    }
+
+    requestAnimationFrame(renderLoop);
+  }
+
+  // --- ИНИЦИАЛИЗАЦИЯ UI ---
+  function initUI() {
+    buildEditorOptions();
+
+    const btnStartCreate = document.getElementById("btn-start-create");
+    const inputMonsterName = document.getElementById("input-monster-name");
+
+    if (btnStartCreate && inputMonsterName) {
+      btnStartCreate.addEventListener("click", () => {
+        const name = (inputMonsterName.value || "").trim();
+        if (!name) {
+          inputMonsterName.style.borderColor = "#ff5e6c";
+          inputMonsterName.focus();
+          return;
+        }
+        inputMonsterName.style.borderColor = "#000";
+        state.name = name.slice(0, 18);
+        state.created = true;
+        saveState();
+        const editorLabel = document.getElementById("editor-name-label");
+        if (editorLabel) editorLabel.textContent = state.name;
+        showScreen("editor");
+      });
+    }
+
+    const btnSaveMonster = document.getElementById("btn-save-monster");
+    if (btnSaveMonster) btnSaveMonster.addEventListener("click", () => {
+      state.created = true;
+      saveState();
+      showScreen("lobby");
+    });
+
+    const btnEditorRandom = document.getElementById("btn-editor-random");
+    if (btnEditorRandom) btnEditorRandom.addEventListener("click", () => {
+      const rnd = (arr) => arr[Math.floor(Math.random() * arr.length)];
+      state.monster = {
+        ...state.monster,
+        body: rnd(EDITOR_OPTIONS.body),
+        skin: rnd(EDITOR_OPTIONS.skin),
+        bodyColor: rnd(BODY_COLORS),
+        eyeCount: rnd(EDITOR_OPTIONS.eyeCount),
+        eyeColor: rnd(EYE_COLORS),
+        horns: rnd(EDITOR_OPTIONS.horns),
+        legs: rnd(EDITOR_OPTIONS.legs),
+        arms: rnd(EDITOR_OPTIONS.arms),
+        mouth: rnd(EDITOR_OPTIONS.mouth),
+        beard: rnd(EDITOR_OPTIONS.beard)
+      };
+      saveState();
+      syncEditorButtons();
+    });
+
+    const btnOpenEditor = document.getElementById("btn-open-editor");
+    if (btnOpenEditor) btnOpenEditor.addEventListener("click", () => showScreen("editor"));
+
+    const btnOpenBattleSetup = document.getElementById("btn-open-battle-setup");
+    if (btnOpenBattleSetup) btnOpenBattleSetup.addEventListener("click", () => {
+      renderStakeList();
+      openModal("modal-stake");
+    });
+
+    const btnOpenInventory = document.getElementById("btn-open-inventory");
+    if (btnOpenInventory) btnOpenInventory.addEventListener("click", () => {
+      renderInventory();
+      openModal("modal-inventory");
+    });
+
+    const btnOpenShop = document.getElementById("btn-open-shop");
+    if (btnOpenShop) btnOpenShop.addEventListener("click", () => {
+      renderShop();
+      openModal("modal-shop");
+    });
+
+    const btnGesture67 = document.getElementById("btn-gesture-67");
+    if (btnGesture67) btnGesture67.addEventListener("click", triggerGesture67);
+
+    const btnSurrender = document.getElementById("btn-surrender");
+    if (btnSurrender) btnSurrender.addEventListener("click", () => endBattle(false));
+
+    const btnCancelStake = document.getElementById("btn-cancel-stake");
+    if (btnCancelStake) btnCancelStake.addEventListener("click", () => closeModal("modal-stake"));
+
+    const btnConfirmBattle = document.getElementById("btn-confirm-battle");
+    if (btnConfirmBattle) btnConfirmBattle.addEventListener("click", () => {
+      const staked = battle.stakedItemId;
+      closeModal("modal-stake");
+      startBattle(staked);
+    });
+
+    const btnResultOk = document.getElementById("btn-result-ok");
+    if (btnResultOk) btnResultOk.addEventListener("click", () => {
+      closeModal("modal-result");
+      showScreen("lobby");
+    });
+
+    showScreen(state.created ? "lobby" : "welcome");
+    if (state.created) updateLobbyUI();
+  }
+
+  initUI();
+  requestAnimationFrame(renderLoop);
+})();
