@@ -1,4 +1,4 @@
-console.log("GAME FINAL - BORDERLANDS STYLE WORKS");
+console.log("NO OUTLINE TEST - COLOR ONLY");
 (function () {
   "use strict";
 
@@ -18,53 +18,30 @@ console.log("GAME FINAL - BORDERLANDS STYLE WORKS");
   window.addEventListener("resize", resize);
   resize();
 
-  // Шейдеры с нормалями для теней
   const VS = `
     attribute vec3 aPos;
     attribute vec3 aNorm;
     uniform mat4 uProj, uView, uModel;
-    uniform float uOutline;
     varying vec3 vNorm;
-    varying vec3 vWorldPos;
     void main() {
-      vec3 pos = aPos + aNorm * uOutline;
       vNorm = mat3(uModel) * aNorm;
-      vWorldPos = (uModel * vec4(pos, 1.0)).xyz;
-      gl_Position = uProj * uView * uModel * vec4(pos, 1.0);
+      gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
     }
   `;
 
   const FS = `
     precision highp float;
     varying vec3 vNorm;
-    varying vec3 vWorldPos;
-    uniform vec4 uColor; // ИСПОЛЬЗУЕМ vec4 (4 числа), как в рабочем тесте
-    uniform int uIsOutline;
+    uniform vec4 uColor; 
 
     void main() {
-      if (uIsOutline == 1) {
-        gl_FragColor = vec4(0.02, 0.02, 0.02, 1.0); // Черная обводка
-        return;
-      }
-      
-      // Toon-освещение (как в Borderlands)
       vec3 n = normalize(vNorm);
       vec3 l = normalize(vec3(0.45, 0.85, 0.75));
       float d = dot(n, l);
-      
       float shade = 1.0;
-      if (d < -0.1) shade = 0.6;
-      else if (d < 0.4) shade = 0.85;
-
-      // Штриховка (Hatching) в тенях
-      float hatch = sin(vWorldPos.x * 80.0 + vWorldPos.y * 80.0) * 0.5 + 0.5;
-      float hatchMask = step(shade, 0.65);
-      vec3 hatchColor = vec3(0.02, 0.02, 0.02);
-      
-      vec3 baseColor = uColor.rgb * shade;
-      baseColor = mix(baseColor, hatchColor, hatch * hatchMask * 0.4);
-
-      gl_FragColor = vec4(baseColor, 1.0);
+      if (d < 0.0) shade = 0.6;
+      else if (d < 0.4) shade = 0.8;
+      gl_FragColor = vec4(uColor.rgb * shade, 1.0);
     }
   `;
 
@@ -87,8 +64,6 @@ console.log("GAME FINAL - BORDERLANDS STYLE WORKS");
   loc.uView = gl.getUniformLocation(prog, "uView");
   loc.uModel = gl.getUniformLocation(prog, "uModel");
   loc.uColor = gl.getUniformLocation(prog, "uColor");
-  loc.uOutline = gl.getUniformLocation(prog, "uOutline");
-  loc.uIsOutline = gl.getUniformLocation(prog, "uIsOutline");
   
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.CULL_FACE);
@@ -127,8 +102,8 @@ console.log("GAME FINAL - BORDERLANDS STYLE WORKS");
   }
   sphere = createSphere(20, 26); cone = createCone(18);
 
-  // Отрисовка с обводкой и передачей цвета через uniform4f
-  function drawPart(mesh, model, colorHex, outlineSize = 0.04) {
+  // УПРОЩЕННАЯ ФУНКЦИЯ БЕЗ ОБВОДКИ
+  function drawPart(mesh, model, colorHex) {
     const rgb = hexToRgb(colorHex);
 
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vb); gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
@@ -136,21 +111,8 @@ console.log("GAME FINAL - BORDERLANDS STYLE WORKS");
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ib);
     
     gl.uniformMatrix4fv(loc.uModel, false, model);
-    gl.uniform4f(loc.uColor, rgb[0], rgb[1], rgb[2], 1.0); // ПЕРЕДАЕМ ЦВЕТ ПРАВИЛЬНО!
-
-    // 1. Обводка
-    if (outlineSize > 0) {
-      gl.enable(gl.CULL_FACE);
-      gl.cullFace(gl.FRONT);
-      gl.uniform1f(loc.uOutline, outlineSize);
-      gl.uniform1i(loc.uIsOutline, 1);
-      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
-    }
-
-    // 2. Цвет
-    gl.cullFace(gl.BACK);
-    gl.uniform1f(loc.uOutline, 0.0);
-    gl.uniform1i(loc.uIsOutline, 0);
+    gl.uniform4f(loc.uColor, rgb[0], rgb[1], rgb[2], 1.0); 
+    
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
   }
 
@@ -162,21 +124,21 @@ console.log("GAME FINAL - BORDERLANDS STYLE WORKS");
   function renderMonster(base, cfg, t) {
     let root = M4.trans(base, 0, Math.sin(t*3)*0.05, 0); 
     
-    // Тело
-    drawPart(sphere, M4.scale(root, 1, 1, 0.92), cfg.color, 0.04);
+    // Рисуем тело
+    drawPart(sphere, M4.scale(root, 1, 1, 0.92), cfg.color);
     
-    // Глаза (с тонкой обводкой)
+    // Рисуем глаза
     [-0.3, 0.3].forEach(ex => {
-      drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.85), 0.2, 0.2, 0.1), cfg.eyeColor, 0.02);
-      drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.92), 0.1, 0.1, 0.05), "#0b0e1a", 0);
+      drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.85), 0.2, 0.2, 0.1), cfg.eyeColor);
+      drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.92), 0.1, 0.1, 0.05), "#0b0e1a");
     });
     
-    // Рога
+    // Рисуем рога
     if (cfg.horns === "imp") {
       [-0.45, 0.45].forEach(hx => {
         let hm = M4.trans(root, hx, 0.8, 0);
         hm = M4.mul(hm, [1,0,0,0, 0,0.9,-0.1,0, 0,0.1,0.9,0, 0,0,0,1]);
-        drawPart(cone, M4.scale(hm, 0.16, 0.4, 0.16), "#fde047", 0.03);
+        drawPart(cone, M4.scale(hm, 0.16, 0.4, 0.16), "#fde047");
       });
     }
   }
