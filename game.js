@@ -1,8 +1,7 @@
-console.log("GAME 3D loaded (Borderlands Style)");
+console.log("GAME 3D loaded (Fixed Outline)");
 (function () {
   "use strict";
 
-  // Берем состояние из HTML (или дефолт)
   const state = window.currentMonsterState || {
     monster: { color: "#ff5964", horns: "imp", eyeColor: "#fde047" }
   };
@@ -19,7 +18,6 @@ console.log("GAME 3D loaded (Borderlands Style)");
   window.addEventListener("resize", resize);
   resize();
 
-  // Шейдеры с обводкой и штриховкой
   const VS = `
     attribute vec3 aPos;
     attribute vec3 aNorm;
@@ -88,7 +86,6 @@ console.log("GAME 3D loaded (Borderlands Style)");
   
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.CULL_FACE);
-  gl.cullFace(gl.BACK);
 
   const M4 = {
     ident() { return [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]; },
@@ -121,24 +118,37 @@ console.log("GAME 3D loaded (Borderlands Style)");
   }
   sphere = createSphere(20, 26); cone = createCone(18);
 
+  // ФУНКЦИЯ ОТРИСОВКИ С ИСПРАВЛЕННОЙ ОБВОДКОЙ
   function drawPart(mesh, model, color, outlineSize = 0.05) {
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vb); gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.nb); gl.enableVertexAttribArray(loc.aNorm); gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ib);
     
     gl.uniformMatrix4fv(loc.uModel, false, model);
-    gl.uniform3fv(loc.uColor, hexToRgb(color));
 
+    // 1. СНАЧАЛА РИСУЕМ ОБВОДКУ
     if (outlineSize > 0) {
-      gl.cullFace(gl.FRONT);
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.FRONT); 
       gl.uniform1f(loc.uOutline, outlineSize);
       gl.uniform1i(loc.uIsOutline, 1);
+      
+      // МАГИЯ: Сдвигаем обводку назад по Z, чтобы она не перекрывала цвет
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(1.0, 1.0); 
+      
       gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+      
+      gl.disable(gl.POLYGON_OFFSET_FILL);
     }
 
+    // 2. ПОТОМ РИСУЕМ САМ ЦВЕТ
+    gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
     gl.uniform1f(loc.uOutline, 0.0);
     gl.uniform1i(loc.uIsOutline, 0);
+    gl.uniform3fv(loc.uColor, hexToRgb(color));
+    
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
   }
 
@@ -149,13 +159,17 @@ console.log("GAME 3D loaded (Borderlands Style)");
 
   function renderMonster(base, cfg, t) {
     let root = M4.trans(base, 0, Math.sin(t*3)*0.05, 0); 
+    
+    // Рисуем тело
     drawPart(sphere, M4.scale(root, 1, 1, 0.92), cfg.color, 0.04);
     
+    // Рисуем глаза
     [-0.3, 0.3].forEach(ex => {
       drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.85), 0.2, 0.2, 0.1), cfg.eyeColor, 0.02);
       drawPart(sphere, M4.scale(M4.trans(root, ex, 0.25, 0.92), 0.1, 0.1, 0.05), "#0b0e1a", 0);
     });
     
+    // Рисуем рога
     if (cfg.horns === "imp") {
       [-0.45, 0.45].forEach(hx => {
         let hm = M4.trans(root, hx, 0.8, 0);
