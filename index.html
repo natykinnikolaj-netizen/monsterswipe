@@ -3,16 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>MonsterSwipe 3D - Borderlands Style</title>
+  <title>MonsterSwipe 3D</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: radial-gradient(circle at 50% 30%, #2b3595 0%, #121642 70%, #090b24 100%); color: #fff; }
     
-    /* МАГИЯ BORDERLANDS: Контраст + Черная тень для обводки */
     #gl-canvas { 
       position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; touch-action: none;
-      filter: contrast(1.15) saturate(1.2) drop-shadow(2px 2px 0px #000) drop-shadow(-2px -2px 0px #000); 
+      filter: contrast(1.15) saturate(1.2) drop-shadow(2px 2px 0px #000); 
     }
     
     .screen { position: fixed; inset: 0; z-index: 10; display: none; flex-direction: column; justify-content: space-between; padding: 14px; pointer-events: none; }
@@ -37,8 +36,11 @@
     .lobby-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; max-width: 400px; width: 100%; align-self: center; padding-bottom: 20px; }
     .lobby-actions .full-w { grid-column: span 2; }
     
-    .editor-panel { max-height: 50vh; overflow-y: auto; margin: 0 auto; width: 100%; max-width: 400px; }
-    .opt-btn { background: #1f286b; color: #fff; border: 2px solid #000; border-radius: 9px; padding: 8px 12px; font-weight: 800; cursor: pointer; flex: 1; margin: 2px; }
+    .editor-panel { max-height: 60vh; overflow-y: auto; margin: 0 auto; width: 100%; max-width: 400px; }
+    .editor-row { margin-bottom: 15px; }
+    .editor-label { font-size: 12px; font-weight: 800; color: #ffd426; margin-bottom: 5px; text-transform: uppercase; }
+    .options-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+    .opt-btn { background: #1f286b; color: #fff; border: 2px solid #000; border-radius: 9px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; flex: 1; }
     .opt-btn.selected { background: #ffce26; color: #000; }
   </style>
 </head>
@@ -66,21 +68,44 @@
     </div>
   </div>
 
+  <!-- РАСШИРЕННЫЙ РЕДАКТОР -->
   <div id="screen-editor" class="screen">
     <div class="top-bar pointer-auto">
       <div class="badge">🎨 Редактор: <span id="editor-name">Монстр</span></div>
     </div>
     <div class="card editor-panel pointer-auto">
-      <div style="margin-bottom:10px;">Цвет тела:</div>
-      <div id="color-picker" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:20px;"></div>
       
-      <div style="margin-bottom:10px;">Рога:</div>
-      <div style="display:flex; gap:8px; margin-bottom:20px;">
-        <button class="opt-btn" data-horn="none">Нет</button>
-        <button class="opt-btn" data-horn="imp">Демон</button>
+      <div class="editor-row">
+        <div class="editor-label">Цвет тела</div>
+        <div class="options-grid" id="opt-color"></div>
       </div>
-      
-      <button id="btn-save-editor" class="btn btn-green" style="width:100%;">Сохранить и выйти</button>
+
+      <div class="editor-row">
+        <div class="editor-label">Покров (Кожа)</div>
+        <div class="options-grid" id="opt-skin"></div>
+      </div>
+
+      <div class="editor-row">
+        <div class="editor-label">Глаза</div>
+        <div class="options-grid" id="opt-eyes"></div>
+      </div>
+
+      <div class="editor-row">
+        <div class="editor-label">Рога</div>
+        <div class="options-grid" id="opt-horns"></div>
+      </div>
+
+      <div class="editor-row">
+        <div class="editor-label">Борода / Усы</div>
+        <div class="options-grid" id="opt-beard"></div>
+      </div>
+
+      <div class="editor-row">
+        <div class="editor-label">Прическа</div>
+        <div class="options-grid" id="opt-hair"></div>
+      </div>
+
+      <button id="btn-save-editor" class="btn btn-green" style="width:100%; margin-top:10px;">Сохранить и выйти</button>
     </div>
   </div>
 
@@ -96,11 +121,11 @@
 
   <script>
     (function() {
-      const state = JSON.parse(localStorage.getItem("monsterswipe_v1")) || {
+      const state = JSON.parse(localStorage.getItem("monsterswipe_v2")) || {
         created: false, name: "", stars: 50, level: 1,
-        monster: { color: "#ff5964", horns: "imp", eyeColor: "#fde047" }
+        monster: { color: "#ff5964", skin: "smooth", eyes: "human", horns: "imp", beard: "none", hair: "none", eyeColor: "#fde047" }
       };
-      function save() { localStorage.setItem("monsterswipe_v1", JSON.stringify(state)); }
+      function save() { localStorage.setItem("monsterswipe_v2", JSON.stringify(state)); }
 
       const screens = {
         welcome: document.getElementById("screen-welcome"),
@@ -109,6 +134,19 @@
         shop: document.getElementById("screen-shop")
       };
       
+      // Функция генерации кнопок
+      function buildOptions(containerId, options, currentValue, callback) {
+        const container = document.getElementById(containerId);
+        container.innerHTML = "";
+        options.forEach(opt => {
+          const btn = document.createElement("button");
+          btn.className = "opt-btn" + (currentValue === opt.val ? " selected" : "");
+          btn.textContent = opt.label;
+          btn.onclick = () => { callback(opt.val); save(); window.showScreen("editor"); };
+          container.appendChild(btn);
+        });
+      }
+
       window.showScreen = function(name) {
         Object.keys(screens).forEach(k => screens[k].classList.toggle("active", k === name));
         if (name === "lobby") {
@@ -118,17 +156,32 @@
         }
         if (name === "editor") {
           document.getElementById("editor-name").textContent = state.name;
-          document.querySelectorAll("[data-horn]").forEach(btn => {
-            btn.classList.toggle("selected", btn.dataset.horn === state.monster.horns);
-          });
-          const cp = document.getElementById("color-picker");
-          cp.innerHTML = "";
-          ["#ff5964", "#38bdf8", "#4ade80", "#c084fc", "#fbbf24"].forEach(c => {
-            const btn = document.createElement("div");
-            btn.style.cssText = `width:30px;height:30px;border-radius:50%;border:2px solid #000;background:${c};cursor:pointer;${state.monster.color === c ? 'transform:scale(1.2); border-color:#fff;' : ''}`;
-            btn.onclick = () => { state.monster.color = c; save(); window.showScreen("editor"); };
-            cp.appendChild(btn);
-          });
+          
+          buildOptions("opt-color", [
+            {label:"Красный", val:"#ff5964"}, {label:"Синий", val:"#38bdf8"}, 
+            {label:"Зеленый", val:"#4ade80"}, {label:"Фиолет", val:"#c084fc"}, {label:"Желтый", val:"#fbbf24"}
+          ], state.monster.color, v => state.monster.color = v);
+
+          buildOptions("opt-skin", [
+            {label:"Гладкая", val:"smooth"}, {label:"Мех", val:"fur"}, 
+            {label:"Чешуя", val:"scales"}, {label:"Перья", val:"feathers"}
+          ], state.monster.skin, v => state.monster.skin = v);
+
+          buildOptions("opt-eyes", [
+            {label:"Человек", val:"human"}, {label:"Вампир", val:"vampire"}, {label:"5 глаз", val:"five"}
+          ], state.monster.eyes, v => state.monster.eyes = v);
+
+          buildOptions("opt-horns", [
+            {label:"Нет", val:"none"}, {label:"Демон", val:"imp"}
+          ], state.monster.horns, v => state.monster.horns = v);
+
+          buildOptions("opt-beard", [
+            {label:"Нет", val:"none"}, {label:"Борода", val:"long"}, {label:"Усы", val:"mustache"}
+          ], state.monster.beard, v => state.monster.beard = v);
+
+          buildOptions("opt-hair", [
+            {label:"Нет", val:"none"}, {label:"Ирокез", val:"mohawk"}
+          ], state.monster.hair, v => state.monster.hair = v);
         }
       };
 
@@ -143,10 +196,6 @@
       document.getElementById("btn-open-shop").addEventListener("click", () => window.showScreen("shop"));
       document.getElementById("btn-close-shop").addEventListener("click", () => window.showScreen("lobby"));
       document.getElementById("btn-save-editor").addEventListener("click", () => { save(); window.showScreen("lobby"); });
-      
-      document.querySelectorAll("[data-horn]").forEach(btn => {
-        btn.addEventListener("click", () => { state.monster.horns = btn.dataset.horn; save(); window.showScreen("editor"); });
-      });
 
       if (state.created) window.showScreen("lobby");
       else window.showScreen("welcome");
@@ -155,6 +204,6 @@
     })();
   </script>
   
-  <script src="game.js?v=100"></script>
+  <script src="game.js?v=101"></script>
 </body>
 </html>
